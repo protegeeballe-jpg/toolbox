@@ -1211,7 +1211,7 @@
             renderChunkQueue();
         }
 
-        // Drop text Whisper invented over near-silence, and runaway repetition loops
+        // Keep model output unless timestamps or segment content are invalid.
         // Preserve legitimate repetition and quiet speech. Only reject malformed
         // timestamps/text; model output is never silently discarded by heuristics.
         function guardSegments(segs) {
