@@ -79,10 +79,16 @@
 
   el.file.addEventListener('change', () => {
     selectedFile = el.file.files && el.file.files[0] || null;
-    el.convert.disabled = !selectedFile;
-    el.download.disabled = !convertedJson;
-    setStatus(selectedFile ? selectedFile.name + ' is ready to convert.' : 'Choose a Bible database to begin.');
+    convertedJson = '';
+    if (outputUrl) URL.revokeObjectURL(outputUrl);
+    outputUrl = '';
+    el.download.disabled = true;
+    el.summary.textContent = 'No database has been converted yet.';
+    el.preview.textContent = 'The first few converted verses will appear here.';
+    el.debug.textContent = 'Waiting for input.';
     el.progress.style.width = '0%';
+    el.convert.disabled = !selectedFile;
+    setStatus(selectedFile ? selectedFile.name + ' is ready to convert.' : 'Choose a Bible database to begin.');
   });
 
   el.convert.addEventListener('click', async () => {
@@ -90,6 +96,8 @@
     el.convert.disabled = true;
     el.download.disabled = true;
     convertedJson = '';
+    el.summary.textContent = 'Conversion in progress…';
+    el.preview.textContent = 'Please wait while the database is checked.';
     el.progress.style.width = '4%';
     setStatus('Loading the SQLite conversion engine…');
     el.debug.textContent = '';
@@ -128,12 +136,17 @@
       const columns = results[0].columns;
       const index = Object.fromEntries(columns.map((column, i) => [column, i]));
       const rows = results[0].values;
-      const cleanData = rows.map(row => ({
-        book: row[index.book_name] == null ? '' : String(row[index.book_name]),
-        chapter: row[index.chapter],
-        verse: row[index.verse],
-        text: row[index.text] == null ? '' : String(row[index.text]).trim()
-      }));
+      const cleanData = rows.map((row, rowIndex) => {
+        const book = row[index.book_name] == null ? '' : String(row[index.book_name]).trim();
+        const chapter = Number(row[index.chapter]);
+        const verse = Number(row[index.verse]);
+        const text = row[index.text] == null ? '' : String(row[index.text]).trim();
+        if (!book || !Number.isSafeInteger(chapter) || chapter < 1 ||
+            !Number.isSafeInteger(verse) || verse < 1 || !text) {
+          throw new Error('Invalid Bible record at row ' + (rowIndex + 1) + '. No partial JSON was created.');
+        }
+        return { book, chapter, verse, text };
+      });
       convertedJson = JSON.stringify(cleanData, null, 2);
       el.progress.style.width = '100%';
       el.summary.textContent = 'Successfully converted ' + cleanData.length.toLocaleString() + ' verses from ' + selectedFile.name + '.';
