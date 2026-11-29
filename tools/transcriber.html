@@ -161,8 +161,8 @@
                         </span>
                     </div>
                     <select id="modelSelect" class="w-full bg-obsidian border border-borderline focus:border-emerald-500 rounded-xl px-3 py-2.5 text-xs text-white focus:outline-none transition">
-                        <option value="onnx-community/whisper-large-v3-turbo" selected>whisper-large-v3-turbo (High-Precision ~650MB)</option>
-                        <option value="onnx-community/whisper-small">whisper-small (Lightweight Fast ~240MB)</option>
+                        <option value="onnx-community/whisper-large-v3-turbo" selected>whisper-large-v3-turbo (Recommended accuracy • ~560MB WebGPU)</option>
+                        <option value="onnx-community/whisper-small">whisper-small (Faster, lighter • ~240MB)</option>
                     </select>
                 </div>
 
@@ -409,7 +409,7 @@
                         </div>
                         <h3 class="text-sm font-semibold text-slate-200 mb-1">100% Local Offline Workspace Ready</h3>
                         <p class="text-xs text-slate-400 max-w-md leading-relaxed mb-5">
-                            Your audio never leaves your device. Click <strong class="text-emerald-400">Download / Load Model</strong> above to cache <code class="text-slate-300">whisper-large-v3-turbo</code> locally, drop any audio/video file (up to 2+ hours), or try the <strong class="text-indigo-400">Load 2-Hr Sample Demo</strong>.
+                            Your audio is processed on your device. The model is downloaded once, then reused from this browser’s cache. The recommended WebGPU model uses about 560 MB of weights; choose <code class="text-slate-300">whisper-small</code> for a lighter first download. Drop an audio/video file (up to 70 minutes) or try the <strong class="text-indigo-400">Load 2-Hr Sample Demo</strong>.
                         </p>
                         <div class="flex flex-wrap justify-center gap-2 text-[11px] font-mono text-slate-500">
                             <span class="px-2.5 py-1 rounded-lg bg-obsidian border border-borderline">Click [00:14:22] to jump audio</span>
@@ -543,6 +543,7 @@
         // --- Initialization ---
         window.addEventListener('DOMContentLoaded', async () => {
             await detectComputeBackend();
+            await requestPersistentModelStorage();
             setupDragAndDrop();
             setupAudioPlayerListeners();
             checkBrowserCacheStatus();
@@ -568,7 +569,20 @@
             dom.hardwareBadgeText.innerHTML = `<span class="text-amber-300 font-semibold">WASM CPU Mode</span> (q8)`;
         }
 
-        // --- Check if Model Weights Already Exist in Browser Cache Storage ---
+        // --- Request persistent storage so the browser is less likely to evict model weights ---
+        async function requestPersistentModelStorage() {
+            try {
+                if (!navigator.storage || typeof navigator.storage.persist !== 'function') return false;
+                if (typeof navigator.storage.persisted === 'function' && await navigator.storage.persisted()) return true;
+                return await navigator.storage.persist();
+            } catch (error) {
+                console.warn('Persistent browser storage request was unavailable:', error);
+                return false;
+            }
+        }
+
+        // Check both model weight files. A single cached config/tokenizer file is not
+        // enough to claim that the model can be loaded offline.
         async function checkBrowserCacheStatus() {
             const selectedModel = dom.modelSelect.value;
             if (state.loadedModelId === selectedModel) {
@@ -576,23 +590,49 @@
                 dom.cacheStatusBadge.className = 'text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
                 return;
             }
+
             try {
                 if ('caches' in window) {
                     const cache = await caches.open('transformers-cache');
                     const keys = await cache.keys();
-                    const isCached = keys.some(req => req.url.includes(selectedModel.split('/')[1]));
-                    if (isCached) {
-                        dom.cacheStatusBadge.textContent = 'Cached Offline';
+                    const modelSlug = selectedModel.split('/')[1];
+                    const modelUrls = keys.map((request) => request.url)
+                        .filter((url) => url.includes(modelSlug));
+
+                    const useCompactTurboGpu = state.hasWebGPU && selectedModel.includes('whisper-large-v3-turbo');
+                    const suffix = useCompactTurboGpu ? 'q4f16' : 'quantized';
+                    const requiredWeights = [
+                        'encoder_model_' + suffix + '.onnx',
+                        'decoder_model_merged_' + suffix + '.onnx'
+                    ];
+                    const cachedCount = requiredWeights.filter((file) =>
+                        modelUrls.some((url) => url.includes(file))
+                    ).length;
+
+                    if (cachedCount === requiredWeights.length) {
+                        dom.cacheStatusBadge.textContent = 'Weights Cached';
                         dom.cacheStatusBadge.className = 'text-[10px] font-mono px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-300 border border-indigo-500/30';
+                        dom.cacheStatusBadge.title = 'Both required ONNX weight files are in this browser cache. Load the model to use them.';
                         dom.loadModelBtnText.textContent = 'Load Cached Model';
                         return;
                     }
+
+                    if (modelUrls.length > 0) {
+                        dom.cacheStatusBadge.textContent = 'Partial Cache';
+                        dom.cacheStatusBadge.className = 'text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30';
+                        dom.cacheStatusBadge.title = 'Some model files are cached. Only missing files should need downloading.';
+                        dom.loadModelBtnText.textContent = 'Resume Model Setup';
+                        return;
+                    }
                 }
-            } catch (_) {}
+            } catch (error) {
+                console.warn('Could not inspect the browser model cache:', error);
+            }
 
             dom.cacheStatusBadge.textContent = 'Not Cached';
             dom.cacheStatusBadge.className = 'text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700';
-            dom.loadModelBtnText.textContent = 'Download / Load Model';
+            dom.cacheStatusBadge.title = 'The model has not been found in this browser cache yet.';
+            dom.loadModelBtnText.textContent = 'Download Model Once';
         }
 
         // --- Inline Web Worker Factory for Transformers.js v3 ---
@@ -602,7 +642,10 @@
 
                 // Configure browser cache & remote Hugging Face Hub access
                 env.allowLocalModels = false;
+                env.allowRemoteModels = true;
                 env.useBrowserCache = true;
+                env.useWasmCache = true;
+                env.cacheKey = 'transformers-cache';
 
                 let transcriber = null;
                 let currentModelId = null;
@@ -644,10 +687,13 @@
                                 return;
                             }
 
-                            // Safe <2GB ONNX quantization profiles to avoid Chromium ArrayBuffer limits
+                            // Keep the large-v3-turbo download practical on WebGPU. The paired Q4F16
+                            // files are published for this model and are much smaller than FP16 + Q4.
+                            // Whisper-small and the WASM fallback retain the Q8 profile.
+                            const useCompactTurboGpu = useWebGPU && modelId.includes('whisper-large-v3-turbo');
                             const device = useWebGPU ? 'webgpu' : 'wasm';
-                            const dtype = useWebGPU
-                                ? { encoder_model: 'fp16', decoder_model_merged: 'q4' }
+                            const dtype = useCompactTurboGpu
+                                ? { encoder_model: 'q4f16', decoder_model_merged: 'q4f16' }
                                 : 'q8';
 
                             if (transcriber && transcriber.dispose) { try { await transcriber.dispose(); } catch (_) {} }
