@@ -22,7 +22,7 @@
     .editors{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:18px}
     .editor-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
     .editor-head label{margin:0}.counter{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
-    .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+    .translate-action{margin-top:14px}
     .primary-link{display:inline-flex;align-items:center;justify-content:center;border-radius:10px;background:var(--green);color:#06251b;font-weight:750;padding:11px 16px;text-decoration:none}
     .primary-link:hover{text-decoration:none;filter:brightness(1.08)}
     .primary-link[aria-disabled="true"]{opacity:.45;pointer-events:none}
@@ -75,36 +75,25 @@
       </div>
     </div>
 
-    <div class="actions">
-      <a id="openGoogleBtn" class="primary-link" href="https://translate.google.com/" target="_blank" rel="noopener noreferrer">Open Google Translate ↗</a>
-      <button id="copySourceBtn" class="secondary" type="button">Copy original text</button>
-      <button id="copyResultBtn" class="secondary" type="button" disabled>Copy translation</button>
-      <button id="clearBtn" class="secondary" type="button">Clear</button>
-    </div>
-    <div id="status" class="status" role="status" aria-live="polite">Ready. Your text stays in this page until you choose to open Google Translate.</div>
-
     <div class="notice">
-      <strong>Before you translate:</strong> When you press “Open Google Translate”, the text in the left box is included in the Google Translate link and sent to Google when that page opens. Google’s Terms and Privacy Policy then apply. Google says you retain your intellectual-property rights in your content, while granting Google a license to use submitted content to operate and improve its services. Do not submit passwords, private conversations, financial details, personal identifiers, confidential work, or sensitive information about yourself or other people. Use only text you have the right to share. Children should use the service with a parent or guardian’s guidance.
+      <strong>Before you translate:</strong> When you open Google Translate, the text in the left box is sent to Google in the page URL and may appear in your browser history. Google’s Terms and Privacy Policy apply, including its terms for processing content you submit. Do not send passwords, personal identifiers, private conversations, financial details, confidential work, sensitive information, or text you do not have the right to share. Children should use Google Translate with a parent or guardian’s guidance.
     </div>
     <label class="acknowledgement">
       <input id="acknowledgeDisclosure" type="checkbox">
-      <span>I understand that opening Google Translate sends my text to Google.</span>
+      <span>I understand that this text will be sent to Google Translate.</span>
     </label>
+    <div class="translate-action">
+      <a id="openGoogleBtn" class="primary-link" href="https://translate.google.com/" target="_blank" rel="noopener noreferrer" aria-disabled="true" tabindex="-1">Translate with Google ↗</a>
+    </div>
+    <div id="status" class="status" role="status" aria-live="polite"></div>
 
     <div class="fineprint">
-      <div class="provider">
-        <div class="provider-mark" aria-hidden="true">↗</div>
-        <div>
-          <strong>Translation is provided by Google Translate</strong>
-          <div class="hint">Toolbox only prepares and opens the translation link. It does not operate, copy, embed, or retrieve content from Google Translate.</div>
-        </div>
-      </div>
+      <strong>Translation provided by Google Translate</strong>
+      <p class="hint">Toolbox only prepares the link. You copy the translated text from Google and paste it into the result box; Toolbox does not embed or retrieve Google’s results.</p>
       <p class="hint">
         <a href="https://policies.google.com/terms?hl=en-PH" target="_blank" rel="noopener noreferrer">Google Terms of Service</a>
         ·
         <a href="https://policies.google.com/privacy?hl=en-PH" target="_blank" rel="noopener noreferrer">Google Privacy Policy</a>
-        ·
-        <a href="https://translate.google.com/" target="_blank" rel="noopener noreferrer">Google Translate</a>
       </p>
       <p class="hint">Google Translate is a Google service. Toolbox is an independent project and is not affiliated with or endorsed by Google. Language availability, translation quality, access and limits are controlled by Google and may change.</p>
     </div>
@@ -141,9 +130,6 @@
     targetCount:document.getElementById('targetCount'),
     openGoogle:document.getElementById('openGoogleBtn'),
     acknowledge:document.getElementById('acknowledgeDisclosure'),
-    copySource:document.getElementById('copySourceBtn'),
-    copyResult:document.getElementById('copyResultBtn'),
-    clear:document.getElementById('clearBtn'),
     swap:document.getElementById('swapBtn'),
     status:document.getElementById('status')
   };
@@ -170,9 +156,9 @@
   function updateCounts() {
     el.sourceCount.textContent=el.source.value.length.toLocaleString()+' characters';
     el.targetCount.textContent=el.translated.value.length.toLocaleString()+' characters';
-    el.copySource.disabled=!el.source.value;
-    el.copyResult.disabled=!el.translated.value;
-    el.openGoogle.setAttribute('aria-disabled',String(!el.source.value.trim()||!el.acknowledge.checked));
+    const canOpen=Boolean(el.source.value.trim()&&el.acknowledge.checked);
+    el.openGoogle.setAttribute('aria-disabled',String(!canOpen));
+    el.openGoogle.tabIndex=canOpen?0:-1;
     el.swap.disabled=el.sourceLang.value==='auto'||el.sourceLang.value==='manual'||el.targetLang.value==='manual';
   }
 
@@ -187,19 +173,11 @@
     return url.toString();
   }
 
-  async function copyText(value, label, area) {
-    if(!value)return;
-    try {
-      await navigator.clipboard.writeText(value);
-      setStatus(label+' copied to clipboard.');
-    } catch (_) {
-      area.focus();
-      area.select();
-      setStatus('Clipboard access is unavailable. The text is selected so you can copy it manually.',true);
-    }
-  }
-
-  el.source.addEventListener('input',updateCounts);
+  el.source.addEventListener('input',() => {
+    // A changed source text needs a fresh acknowledgement.
+    el.acknowledge.checked=false;
+    updateCounts();
+  });
   el.translated.addEventListener('input',updateCounts);
   el.sourceLang.addEventListener('change',updateCounts);
   el.targetLang.addEventListener('change',updateCounts);
@@ -241,15 +219,6 @@
     // No API request, iframe, scraping, or automated interaction is performed.
     el.openGoogle.href=buildGoogleTranslateUrl();
     setStatus('Google Translate is opening in a new tab. Copy its result and paste it into the Translation result box.');
-  });
-
-  el.copySource.addEventListener('click',() => copyText(el.source.value,'Original text',el.source));
-  el.copyResult.addEventListener('click',() => copyText(el.translated.value,'Translation',el.translated));
-  el.clear.addEventListener('click',() => {
-    el.source.value='';
-    el.translated.value='';
-    updateCounts();
-    setStatus('Cleared. Ready for new text.');
   });
 
   updateCounts();
