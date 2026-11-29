@@ -18,6 +18,43 @@ for (const relativePath of htmlFiles) {
   const html = fs.readFileSync(fullPath, 'utf8');
   const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)];
 
+  if (relativePath === path.join('tools', 'youtube-mp3.html')) {
+    if ((html.match(/<input\b/gi) || []).length !== 1 ||
+        (html.match(/<button\b/gi) || []).length !== 1 ||
+        /<textarea\b|<select\b|lamejs|history|metadata workstation/i.test(html)) {
+      throw new Error('YouTube MP3 must keep its single URL field and single Convert button interface.');
+    }
+    if (!html.includes('/api/convert?') || !html.includes('new AbortController()') ||
+        !html.includes('audio/mpeg') || !html.includes('response.status === 404')) {
+      throw new Error('YouTube MP3 must retain server conversion, cancellation, MP3 validation, and actionable 404 handling.');
+    }
+  }
+
+  if (relativePath === path.join('tools', 'db3-json.html')) {
+    if (!html.includes('Invalid Bible record at row') ||
+        !html.includes('convertedJson = \'\';') ||
+        !html.includes('if (outputUrl) URL.revokeObjectURL(outputUrl)')) {
+      throw new Error('Bible DB3 converter must validate records and clear stale downloadable output when the input changes.');
+    }
+  }
+
+  if (relativePath === path.join('tools', 'transcriber.html')) {
+    if (!html.includes('Preserve legitimate repetition and quiet speech') ||
+        !html.includes('const totalMs = Math.round(clamped * 1000)') ||
+        !html.includes('5 * 60 * 1000')) {
+      throw new Error('Transcriber must preserve transcript fidelity, format SRT milliseconds safely, and bound model-load waiting.');
+    }
+    if (/Drop text Whisper invented over near-silence/.test(html)) {
+      throw new Error('Transcriber must not silently discard quiet or repeated speech with heuristic suppression.');
+    }
+  }
+
+  if (relativePath === path.join('tools', 'translator.html')) {
+    if (!html.includes('Language direction swapped. Your source text stays unchanged.')) {
+      throw new Error('Translator swap status must accurately describe the behavior.');
+    }
+  }
+
   if (relativePath === path.join('tools', 'translator.html')) {
     if (!html.includes('https://translate.google.com/')) {
       throw new Error('Translator must link to the official Google Translate website.');

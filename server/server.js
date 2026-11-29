@@ -62,9 +62,19 @@ function explainDownloadError(stderr) {
 
 function parseYouTubeUrl(raw) {
   try {
-    const u = new URL(String(raw));
-    if (u.protocol !== 'https:' || !YT_HOSTS.has(u.hostname.toLowerCase())) return null;
-    return u.href;
+    const u = new URL(String(raw).trim());
+    if (u.protocol !== 'https:' || u.username || u.password || !YT_HOSTS.has(u.hostname.toLowerCase())) return null;
+    let id = '';
+    if (u.hostname.toLowerCase() === 'youtu.be') {
+      id = u.pathname.split('/').filter(Boolean)[0] || '';
+    } else if (u.pathname === '/watch') {
+      id = u.searchParams.get('v') || '';
+    } else {
+      const match = u.pathname.match(/^\/(?:shorts|live|embed)\/([A-Za-z0-9_-]{11})(?:\/|$)/);
+      id = match ? match[1] : '';
+    }
+    if (!/^[A-Za-z0-9_-]{11}$/.test(id)) return null;
+    return 'https://www.youtube.com/watch?v=' + id;
   } catch (_) { return null; }
 }
 

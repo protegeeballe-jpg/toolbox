@@ -1151,9 +1151,9 @@
             const pct = Math.round(det.confidence * 100);
             dom.detectedLangFooter.textContent = `Detected: ${det.name} (${pct}%) \u2022 ${Math.round(det.agreement * det.windows)}/${det.windows} samples agree`;
             if (det.confidence < 0.6 || det.agreement < 0.7) {
-                showToast(`Language is uncertain (${det.name}, ${pct}%). For mixed-language audio use "every chunk" mode, or pick the language yourself.`, 'warning');
+                showToast(`Language estimate is uncertain (${det.name}, relative score ${pct}%). For mixed-language audio use "every chunk" mode, or pick the language yourself.`, 'warning');
             } else {
-                showToast(`Detected ${det.name} (${pct}% confidence).`, 'success');
+                showToast(`Language estimate: ${det.name} (relative score ${pct}%).`, 'success');
             }
         }
 
@@ -1211,21 +1211,18 @@
             renderChunkQueue();
         }
 
-        // Drop text Whisper invented over near-silence, and runaway repetition loops
+        // Keep model output unless timestamps or segment content are invalid.
+        // Preserve legitimate repetition and quiet speech. Only reject malformed
+        // timestamps/text; model output is never silently discarded by heuristics.
         function guardSegments(segs) {
-            const pcm = state.pcm16kBuffer, sr = 16000, quiet = 0.05 * (state.fileRms || 0);
-            const out = [];
-            let prev = '', repeats = 0;
-            for (const s of segs) {
-                const a = Math.floor(s.startSec * sr), b = Math.min(pcm.length, Math.ceil(s.endSec * sr));
-                if (b > a && s.text.length < 80 && rmsOf(pcm, a, b) < quiet) { state.suppressed = (state.suppressed || 0) + 1; continue; }
-                const norm = s.text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-                repeats = (norm && norm === prev) ? repeats + 1 : 0;
-                prev = norm;
-                if (repeats >= 2) { state.suppressed = (state.suppressed || 0) + 1; continue; }
-                out.push(s);
-            }
-            return out;
+            const duration = state.totalDurationSec || 0;
+            return segs.filter(s => {
+                if (!s || typeof s.text !== 'string' || !s.text.trim()) return false;
+                if (!Number.isFinite(s.startSec) || !Number.isFinite(s.endSec)) return false;
+                s.startSec = Math.max(0, Math.min(duration, s.startSec));
+                s.endSec = Math.max(s.startSec, Math.min(duration, s.endSec));
+                return s.endSec > s.startSec;
+            });
         }
 
         function copyFfmpegCmd() {
@@ -1321,12 +1318,19 @@
 
         function waitForModelReady() {
             return new Promise((resolve) => {
+                const started = Date.now();
                 const check = setInterval(() => {
-                    if (!state.isModelLoading) {
+                    if (!state.isModelLoading || Date.now() - started > 5 * 60 * 1000) {
                         clearInterval(check);
+                        if (state.isModelLoading) {
+                            state.isModelLoading = false;
+                            dom.loadModelBtn.disabled = false;
+                            dom.loadModelBtnText.textContent = 'Retry Load';
+                            showToast('Model loading is taking too long. Check your connection or try again.', 'error');
+                        }
                         resolve();
                     }
-                }, 200);
+                }, 250);
             });
         }
 
@@ -2025,10 +2029,11 @@
 
         function formatSrtTimestamp(totalSeconds) {
             const clamped = Math.max(0, totalSeconds || 0);
-            const hrs = Math.floor(clamped / 3600);
-            const mins = Math.floor((clamped % 3600) / 60);
-            const secs = Math.floor(clamped % 60);
-            const ms = Math.round((clamped - Math.floor(clamped)) * 1000);
+            const totalMs = Math.round(clamped * 1000);
+            const hrs = Math.floor(totalMs / 3600000);
+            const mins = Math.floor((totalMs % 3600000) / 60000);
+            const secs = Math.floor((totalMs % 60000) / 1000);
+            const ms = totalMs % 1000;
             return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')},${String(ms).padStart(3, '0')}`;
         }
 
