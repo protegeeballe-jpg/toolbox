@@ -25,6 +25,12 @@ for (const relativePath of htmlFiles) {
     if (!html.includes('rel="noopener noreferrer"') || !html.includes('target="_blank"')) {
       throw new Error('Translator external navigation must use a new tab with noopener noreferrer.');
     }
+    if (!html.includes('id="acknowledgeDisclosure"') || !html.includes('type="checkbox"')) {
+      throw new Error('Translator must keep a checkbox acknowledgement before external navigation.');
+    }
+    if (/id=["'](?:copySourceBtn|copyResultBtn|clearBtn)["']/.test(html)) {
+      throw new Error('Translator must not add redundant copy or clear action buttons.');
+    }
     if (/api\.mymemory\.translated\.net|translate\.googleapis\.com/i.test(html)) {
       throw new Error('Translator must not use an unofficial translation endpoint or Google API.');
     }
