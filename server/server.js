@@ -49,6 +49,16 @@ const json = (res, code, obj) => {
 
 const lastLine = (s) => String(s || '').trim().split('\n').filter(Boolean).pop() || 'unknown error';
 const clean = (s) => String(s || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 200);
+function explainDownloadError(stderr) {
+  const detail = String(stderr || '').trim();
+  if (/(?:HTTP Error 404|404 Not Found)/i.test(detail)) {
+    return 'YouTube returned HTTP 404 for its media stream. This can happen when yt-dlp is outdated or the temporary stream URL is no longer valid. Update yt-dlp, restart Toolbox, inspect the video again, and retry. For the standalone executable run: yt-dlp -U. For a Python installation run: python -m pip install -U "yt-dlp[default]".';
+  }
+  if (/(?:HTTP Error 403|403 Forbidden)/i.test(detail)) {
+    return 'YouTube denied access to the media stream (HTTP 403). Update yt-dlp, restart Toolbox, inspect the video again, and retry. Some videos may also be restricted by region, age, or account access.';
+  }
+  return detail ? lastLine(detail) : 'yt-dlp could not retrieve the YouTube audio stream.';
+}
 
 function parseYouTubeUrl(raw) {
   try {
@@ -63,7 +73,8 @@ function run(cmd, args, timeout = 60000) {
     execFile(cmd, args, { timeout, maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) => {
       if (err) {
         if (err.code === 'ENOENT') return reject(new Error(`${cmd} is not installed or not on your PATH.`));
-        return reject(new Error(lastLine(stderr) || err.message));
+        const detail = String(stderr || '').trim();
+        return reject(new Error(detail ? lastLine(detail) : err.message));
       }
       resolve(stdout);
     });
@@ -134,8 +145,9 @@ async function handleConvert(req, res, params) {
   const tag = (k, v) => ['-metadata', `${k}=${clean(v)}`];
   const yt = spawn('yt-dlp', [
     '-f', 'bestaudio/best', '--no-playlist', '--no-warnings', '--no-progress',
-    '--socket-timeout', '20', '--retries', '3', '--extractor-retries', '3',
-    '--fragment-retries', '5', '--concurrent-fragments', '4',
+    '--socket-timeout', '20', '--retries', '10', '--extractor-retries', '5',
+    '--fragment-retries', '10', '--retry-sleep', 'http:1', '--retry-sleep', 'fragment:1',
+    '--concurrent-fragments', '4',
     '-o', '-', '--', url
   ], { stdio: ['ignore', 'pipe', 'pipe'] });
   const ff = spawn('ffmpeg', [
@@ -173,7 +185,7 @@ async function handleConvert(req, res, params) {
     finished = true; freeSlot();
     const ok = ytCode === 0 && ffCode === 0;
     if (started) return ok ? res.end() : res.destroy();   // never hand over a silently truncated file
-    json(res, 502, { error: ytCode !== 0 ? lastLine(ytErr) : lastLine(ffErr) });
+    json(res, 502, { error: ytCode !== 0 ? explainDownloadError(ytErr) : (String(ffErr).trim() ? lastLine(ffErr) : 'FFmpeg could not encode the audio stream. Check that FFmpeg includes libmp3lame.') });
   };
   yt.on('close', (c) => { ytCode = c; settle(); });
   ff.on('close', (c) => { ffCode = c; settle(); });
@@ -192,7 +204,12 @@ http.createServer((req, res) => {
 }).listen(PORT, HOST, async () => {
   console.log(`Toolbox running at http://localhost:${PORT}`);
   for (const [cmd, args] of [['yt-dlp', ['--version']], ['ffmpeg', ['-version']]]) {
-    try { await run(cmd, args, 10000); } catch (e) { console.error(`  x ${e.message}`); }
+    try {
+      const version = String(await run(cmd, args, 10000)).split(/\r?\n/, 1)[0].trim();
+      console.log(`  ✓ ${cmd}: ${version || 'available'}`);
+    } catch (e) {
+      console.error(`  x ${e.message}`);
+    }
   }
   try {
     const enc = await run('ffmpeg', ['-hide_banner', '-encoders'], 10000);
