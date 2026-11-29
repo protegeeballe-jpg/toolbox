@@ -17,7 +17,7 @@
     select{min-height:44px}textarea{resize:vertical;min-height:230px;line-height:1.65}
     textarea:focus,select:focus{outline:2px solid #10b98155;border-color:var(--green)}
     button{border:0;border-radius:10px;background:var(--green);color:#06251b;font-weight:750;padding:11px 16px;cursor:pointer}
-    button:disabled{opacity:.45;cursor:not-allowed}.secondary{background:#1e293b;color:var(--text);border:1px solid var(--line)}
+    button:disabled{opacity:.45;cursor:not-allowed}
     .swap{height:44px;width:44px;padding:0;font-size:18px;background:#1e293b;color:var(--text);border:1px solid var(--line)}
     .editors{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:18px}
     .editor-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
@@ -32,8 +32,6 @@
     .notice strong{color:#ffe7a8}
     .acknowledgement{display:flex;align-items:flex-start;gap:9px;margin-top:12px;color:#cbd5e1;font-size:12px;line-height:1.5;cursor:pointer}
     .acknowledgement input{margin:2px 0 0;accent-color:var(--green);flex:0 0 auto}
-    .provider{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-    .provider-mark{width:32px;height:32px;border-radius:9px;background:#fff;color:#4285f4;font-size:18px;font-weight:800;display:grid;place-items:center}
     .fineprint{border-top:1px solid var(--line);margin-top:18px;padding-top:14px}
     a{color:#93c5fd;text-decoration:none}a:hover{text-decoration:underline}
     @media(max-width:720px){.language-row{grid-template-columns:minmax(0,1fr) 40px minmax(0,1fr);gap:7px}.editors{grid-template-columns:1fr}textarea{min-height:180px}}
@@ -191,6 +189,8 @@
     const original=el.source.value;
     el.source.value=el.translated.value;
     el.translated.value=original;
+    // Swapping changes the text that would be sent, so require acknowledgement again.
+    el.acknowledge.checked=false;
     updateCounts();
     setStatus('Languages and text boxes swapped.');
   });
