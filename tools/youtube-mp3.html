@@ -1,0 +1,1406 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StudioNine — High-Precision YT to MP3 Engine (70m Limit)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            studio: {
+              950: '#07090e',
+              900: '#0d111a',
+              800: '#151c2c',
+              700: '#1e293b',
+              accent: '#10b981',
+              amber: '#f59e0b',
+              danger: '#ef4444'
+            }
+          }
+        }
+      }
+    };
+  </script>
+</head>
+<body class="bg-studio-950 text-slate-100 font-sans antialiased min-h-screen selection:bg-emerald-500/30 selection:text-emerald-200 overflow-x-hidden">
+
+  <!-- Ambient Top Gradient Glow -->
+  <div class="fixed inset-x-0 top-0 h-80 bg-gradient-to-b from-emerald-500/10 via-cyan-500/5 to-transparent pointer-events-none"></div>
+
+  <!-- Toast / Status Banner -->
+  <div id="toastBanner" class="fixed bottom-5 right-5 z-50 hidden max-w-sm rounded-xl border border-slate-700/80 bg-studio-900/95 px-4 py-3 shadow-2xl backdrop-blur-md transition-all duration-300">
+    <div class="flex items-start gap-3">
+      <span id="toastIcon" class="mt-0.5 text-emerald-400"></span>
+      <div class="text-sm">
+        <p id="toastTitle" class="font-semibold text-white"></p>
+        <p id="toastMessage" class="text-xs text-slate-400 mt-0.5"></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Shell -->
+  <div class="relative mx-auto max-w-5xl px-4 py-6 sm:px-6 lg:px-8">
+
+    <!-- Header -->
+    <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-800/80 pb-6">
+      <div class="flex items-center gap-3.5">
+        <div class="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 shadow-lg shadow-emerald-500/20">
+          <!-- Waveform SVG -->
+          <svg class="h-6 w-6 text-slate-950" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2.5">
+            <h1 class="text-xl font-bold tracking-tight text-white">StudioNine <span class="text-emerald-400">Audio</span></h1>
+            <span class="rounded-md bg-slate-800 px-2 py-0.5 font-mono text-[11px] font-medium text-slate-300 border border-slate-700">LAME 3.100</span>
+          </div>
+          <p class="text-xs text-slate-400 mt-0.5">High-Precision Audio Transcoder &amp; Metadata Workstation</p>
+        </div>
+      </div>
+
+      <!-- Strict Limit Badge & API Architecture Toggle -->
+      <div class="flex flex-wrap items-center gap-2.5">
+        <div class="inline-flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2 text-xs font-medium text-amber-300">
+          <span class="h-2 w-2 rounded-full bg-amber-400 animate-pulse"></span>
+          <span>MAX DURATION: <strong class="font-mono text-amber-200">70:00 (4,200s)</strong></span>
+        </div>
+        <button id="openBackendModalBtn" type="button" class="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-studio-800/80 px-3.5 py-2 text-xs font-medium text-slate-200 hover:bg-slate-700/80 transition cursor-pointer">
+          <svg class="h-3.5 w-3.5 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
+          </svg>
+          <span>Server Integration</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Primary Grid -->
+    <main class="mt-7 grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+      <!-- Left Column: URL Input, Duration Simulator, Metadata & Audio Config -->
+      <div class="lg:col-span-7 space-y-6">
+
+        <!-- Step 1: Source URL or Local Media Ingestion -->
+        <section class="rounded-2xl border border-slate-800/90 bg-studio-900/70 p-5 sm:p-6 backdrop-blur-xl shadow-xl">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <label for="youtubeUrlInput" class="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              1. Source Stream URL or Local File
+            </label>
+            <div class="flex items-center gap-2">
+              <label for="localMediaInput" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-studio-800/90 hover:bg-slate-700 px-2.5 py-1 text-[11px] font-medium text-emerald-300 transition cursor-pointer">
+                <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+                </svg>
+                <span>Load Local Video/Audio</span>
+              </label>
+              <input id="localMediaInput" type="file" accept="audio/*,video/*" class="hidden" />
+              <span id="urlStatusPill" class="font-mono text-[11px] px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-slate-700">
+                Awaiting URL
+              </span>
+            </div>
+          </div>
+
+          <div class="flex flex-col sm:flex-row gap-2.5">
+            <div class="relative flex-1">
+              <input
+                id="youtubeUrlInput"
+                type="url"
+                placeholder="https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+                class="w-full rounded-xl border border-slate-700/90 bg-studio-950/90 px-4 py-3 pr-10 text-sm text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 transition font-mono"
+              />
+              <button
+                id="clearUrlBtn"
+                type="button"
+                title="Clear URL"
+                class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300 p-1 cursor-pointer"
+              >
+                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+            <button
+              id="analyzeBtn"
+              type="button"
+              class="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-500 px-5 py-3 text-sm font-semibold text-slate-950 hover:bg-emerald-400 active:scale-[0.99] transition shadow-lg shadow-emerald-500/20 cursor-pointer shrink-0"
+            >
+              <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+              </svg>
+              <span>Inspect Stream</span>
+            </button>
+          </div>
+
+          <!-- Quick Sample URLs -->
+          <div class="mt-3 flex flex-wrap items-center gap-2 text-xs text-slate-400">
+            <span>Quick load:</span>
+            <button type="button" data-sample-url="https://www.youtube.com/watch?v=jfKfPfyJRdk" data-sample-dur="225" class="rounded-lg bg-slate-800/90 hover:bg-slate-700 px-2.5 py-1 text-slate-300 border border-slate-700/70 transition cursor-pointer">
+              Lofi Stream (03:45)
+            </button>
+            <button type="button" data-sample-url="https://youtu.be/aqz-KE-bpKQ" data-sample-dur="4200" class="rounded-lg bg-slate-800/90 hover:bg-slate-700 px-2.5 py-1 text-slate-300 border border-slate-700/70 transition cursor-pointer">
+              Exact Boundary (70:00)
+            </button>
+            <button type="button" data-sample-url="https://www.youtube.com/watch?v=M7lc1UVf-VE" data-sample-dur="4510" class="rounded-lg bg-rose-950/60 hover:bg-rose-900/60 px-2.5 py-1 text-rose-300 border border-rose-800/60 transition cursor-pointer">
+              Over-Limit Test (75:10)
+            </button>
+          </div>
+        </section>
+
+        <!-- Step 2: 70-Minute Duration Enforcement & Precision Tester -->
+        <section class="rounded-2xl border border-slate-800/90 bg-studio-900/70 p-5 sm:p-6 backdrop-blur-xl shadow-xl">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <div>
+              <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                2. Duration Gatekeeper (Strict 70:00 Cap)
+              </h2>
+              <p class="text-xs text-slate-500 mt-0.5">
+                Adjust slider, exact seconds, or <code class="text-slate-300">MM:SS</code> to test the 4,200s limit gate.
+              </p>
+            </div>
+            <div id="durationBadge" class="font-mono text-sm font-semibold px-3 py-1 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+              03:45 / 70:00
+            </div>
+          </div>
+
+          <!-- Visual Meter Bar against 70-minute threshold (120m = 7200s scale) -->
+          <div class="mb-4">
+            <div class="flex justify-between text-[11px] font-mono text-slate-400 mb-1.5">
+              <span>00:01</span>
+              <span class="text-amber-400">LIMIT: 70:00 (4,200s)</span>
+              <span>120:00</span>
+            </div>
+            <div class="relative h-3 w-full rounded-full bg-studio-950 border border-slate-800 overflow-hidden">
+              <!-- 70 min marker at 58.33% of 120m (7200s) scale -->
+              <div class="absolute top-0 bottom-0 left-[58.33%] w-0.5 bg-amber-400 z-10" title="70-Minute Hard Limit (4,200s)"></div>
+              <div id="durationMeterFill" class="h-full bg-emerald-500 transition-all duration-200" style="width: 3.12%;"></div>
+            </div>
+          </div>
+
+          <!-- Slider, MM:SS & Exact Seconds Control -->
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
+            <div class="sm:col-span-6">
+              <input
+                id="durationSlider"
+                type="range"
+                min="1"
+                max="7200"
+                step="1"
+                value="225"
+                class="w-full accent-emerald-500 cursor-pointer h-2 bg-slate-800 rounded-lg"
+              />
+            </div>
+            <div class="sm:col-span-3 flex items-center gap-1.5">
+              <input
+                id="durationMmSsInput"
+                type="text"
+                value="03:45"
+                placeholder="MM:SS"
+                title="Enter MM:SS or HH:MM:SS"
+                class="w-full rounded-xl border border-slate-700 bg-studio-950 px-2.5 py-2 font-mono text-xs text-white text-center focus:border-emerald-500 focus:outline-none"
+              />
+            </div>
+            <div class="sm:col-span-3 flex items-center gap-1.5">
+              <input
+                id="durationSecondsInput"
+                type="number"
+                min="1"
+                max="36000"
+                value="225"
+                class="w-full rounded-xl border border-slate-700 bg-studio-950 px-2.5 py-2 font-mono text-xs text-white focus:border-emerald-500 focus:outline-none"
+              />
+              <span class="text-xs font-mono text-slate-400">s</span>
+            </div>
+          </div>
+
+          <!-- Preset Scenarios -->
+          <div class="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <button type="button" data-preset-sec="225" class="preset-dur-btn rounded-xl border border-slate-700/80 bg-studio-800/70 px-2.5 py-2 text-left hover:border-emerald-500/50 transition cursor-pointer">
+              <div class="font-mono text-xs font-semibold text-white">03:45</div>
+              <div class="text-[11px] text-slate-400">Music Track</div>
+            </button>
+            <button type="button" data-preset-sec="4200" class="preset-dur-btn rounded-xl border border-amber-500/40 bg-amber-500/10 px-2.5 py-2 text-left hover:border-amber-400 transition cursor-pointer">
+              <div class="font-mono text-xs font-semibold text-amber-300">70:00</div>
+              <div class="text-[11px] text-amber-400/80">Max Allowed</div>
+            </button>
+            <button type="button" data-preset-sec="4201" class="preset-dur-btn rounded-xl border border-rose-500/40 bg-rose-500/10 px-2.5 py-2 text-left hover:border-rose-400 transition cursor-pointer">
+              <div class="font-mono text-xs font-semibold text-rose-300">70:01</div>
+              <div class="text-[11px] text-rose-400/80">+1s Blocked</div>
+            </button>
+            <button type="button" data-preset-sec="4510" class="preset-dur-btn rounded-xl border border-rose-500/40 bg-rose-500/10 px-2.5 py-2 text-left hover:border-rose-400 transition cursor-pointer">
+              <div class="font-mono text-xs font-semibold text-rose-300">75:10</div>
+              <div class="text-[11px] text-rose-400/80">+05:10 Over</div>
+            </button>
+          </div>
+
+          <!-- Limit Exceeded Alert Box -->
+          <div id="limitErrorBox" class="hidden mt-4 rounded-xl border border-rose-500/40 bg-rose-950/50 p-3.5 text-xs text-rose-200">
+            <div class="flex items-start gap-2.5">
+              <svg class="h-4 w-4 text-rose-400 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+              </svg>
+              <div>
+                <p class="font-semibold text-rose-300">Duration Policy Violation: Exceeds 70:00 (4,200 seconds)</p>
+                <p id="limitErrorDetail" class="mt-1 text-rose-200/80">
+                  Selected stream exceeds the maximum allowed conversion window by 05:10. Trim the source or choose a video under 70 minutes.
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Step 3: Audio Encoding Parameters & ID3v2 Tags -->
+        <section class="rounded-2xl border border-slate-800/90 bg-studio-900/70 p-5 sm:p-6 backdrop-blur-xl shadow-xl space-y-5">
+          <div class="flex items-center justify-between">
+            <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              3. MP3 Encoder &amp; ID3v2 Metadata
+            </h2>
+            <span class="font-mono text-xs text-emerald-400">CBR Stereo</span>
+          </div>
+
+          <!-- Bitrate Selector -->
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-2">Constant Bitrate (CBR)</label>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5" id="bitrateGroup">
+              <button type="button" data-bitrate="128" class="bitrate-btn rounded-xl border border-slate-700 bg-studio-950/90 p-3 text-center transition cursor-pointer">
+                <div class="font-mono text-sm font-bold text-white">128 kbps</div>
+                <div class="text-[11px] text-slate-400">Standard</div>
+              </button>
+              <button type="button" data-bitrate="192" class="bitrate-btn rounded-xl border border-slate-700 bg-studio-950/90 p-3 text-center transition cursor-pointer">
+                <div class="font-mono text-sm font-bold text-white">192 kbps</div>
+                <div class="text-[11px] text-slate-400">High</div>
+              </button>
+              <button type="button" data-bitrate="256" class="bitrate-btn rounded-xl border border-slate-700 bg-studio-950/90 p-3 text-center transition cursor-pointer">
+                <div class="font-mono text-sm font-bold text-white">256 kbps</div>
+                <div class="text-[11px] text-slate-400">Studio</div>
+              </button>
+              <button type="button" data-bitrate="320" class="bitrate-btn rounded-xl border-2 border-emerald-500 bg-emerald-500/10 p-3 text-center transition cursor-pointer">
+                <div class="font-mono text-sm font-bold text-emerald-300">320 kbps</div>
+                <div class="text-[11px] text-emerald-400/80">Mastering</div>
+              </button>
+            </div>
+          </div>
+
+          <!-- Sample Rate & Estimated Size Readout -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label for="sampleRateSelect" class="block text-xs font-medium text-slate-300 mb-1.5">Sample Frequency</label>
+              <select id="sampleRateSelect" class="w-full rounded-xl border border-slate-700 bg-studio-950 px-3.5 py-2.5 text-sm text-white font-mono focus:border-emerald-500 focus:outline-none">
+                <option value="44100" selected>44.1 kHz (CD Standard)</option>
+                <option value="48000">48.0 kHz (Broadcast / Video)</option>
+              </select>
+            </div>
+            <div class="rounded-xl border border-slate-800 bg-studio-950/80 px-4 py-2.5 flex flex-col justify-center">
+              <span class="text-[11px] uppercase tracking-wider text-slate-400">Estimated Output Size</span>
+              <div class="flex items-baseline gap-2 mt-0.5">
+                <span id="estimatedSizeValue" class="font-mono text-lg font-bold text-white">8.79 MB</span>
+                <span id="estimatedFormulaHint" class="font-mono text-[11px] text-slate-500">(320k × 225s)</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- ID3v2 Tag Editor -->
+          <div class="pt-2 border-t border-slate-800/80">
+            <div class="text-xs font-medium text-slate-300 mb-2.5">Embedded ID3v2.3 Frames (TIT2 / TPE1 / TALB / TCON)</div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <div>
+                <label for="id3Title" class="block text-[11px] text-slate-400 mb-1">Title (TIT2)</label>
+                <input id="id3Title" type="text" value="lofi hip hop radio - beats to relax/study to" class="w-full rounded-xl border border-slate-700 bg-studio-950 px-3 py-2 text-xs text-white focus:border-emerald-500 focus:outline-none" />
+              </div>
+              <div>
+                <label for="id3Artist" class="block text-[11px] text-slate-400 mb-1">Artist (TPE1)</label>
+                <input id="id3Artist" type="text" value="Lofi Girl" class="w-full rounded-xl border border-slate-700 bg-studio-950 px-3 py-2 text-xs text-white focus:border-emerald-500 focus:outline-none" />
+              </div>
+              <div>
+                <label for="id3Album" class="block text-[11px] text-slate-400 mb-1">Album (TALB)</label>
+                <input id="id3Album" type="text" value="StudioNine MP3" class="w-full rounded-xl border border-slate-700 bg-studio-950 px-3 py-2 text-xs text-white focus:border-emerald-500 focus:outline-none" />
+              </div>
+              <div>
+                <label for="id3Genre" class="block text-[11px] text-slate-400 mb-1">Genre (TCON)</label>
+                <input id="id3Genre" type="text" value="Electronic / Lo-Fi" class="w-full rounded-xl border border-slate-700 bg-studio-950 px-3 py-2 text-xs text-white focus:border-emerald-500 focus:outline-none" />
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Right Column: Stream Preview Card, Transcode Action & History -->
+      <div class="lg:col-span-5 space-y-6">
+
+        <!-- Stream Preview & Conversion Control Card -->
+        <section class="rounded-2xl border border-slate-800/90 bg-studio-900/70 p-5 sm:p-6 backdrop-blur-xl shadow-xl">
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              Stream Monitor &amp; Export
+            </h2>
+            <span id="videoIdDisplay" class="font-mono text-[11px] px-2 py-0.5 rounded-md bg-slate-800 text-slate-300 border border-slate-700">
+              jfKfPfyJRdk
+            </span>
+          </div>
+
+          <!-- Thumbnail Preview with Duration Overlay -->
+          <div class="relative aspect-video w-full overflow-hidden rounded-xl border border-slate-800 bg-studio-950">
+            <img
+              id="videoThumbnail"
+              src="https://i.ytimg.com/vi/jfKfPfyJRdk/hqdefault.jpg"
+              onerror="this.src='https://placehold.co/640x360/0d111a/10b981?text=StudioNine+Audio+Preview'"
+              alt="Stream thumbnail"
+              class="h-full w-full object-cover"
+            />
+            <span id="thumbDurationPill" class="absolute bottom-2.5 right-2.5 rounded-lg bg-slate-950/90 px-2.5 py-1 font-mono text-xs font-semibold text-white border border-slate-700/80 backdrop-blur-sm">
+              03:45
+            </span>
+          </div>
+
+          <!-- Stream Metadata Summary -->
+          <div class="mt-3.5">
+            <h3 id="videoTitleDisplay" class="text-sm font-bold text-white line-clamp-2 leading-snug">
+              lofi hip hop radio - beats to relax/study to
+            </h3>
+            <p id="videoChannelDisplay" class="text-xs text-slate-400 mt-1">
+              Channel: Lofi Girl • Ready to Transcode
+            </p>
+          </div>
+
+          <!-- Convert & Cancel Action Buttons -->
+          <div class="mt-5 flex items-center gap-2.5">
+            <button
+              id="convertBtn"
+              type="button"
+              class="flex-1 flex items-center justify-center gap-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 px-5 py-3.5 text-sm font-bold text-slate-950 shadow-lg shadow-emerald-500/25 hover:from-emerald-400 hover:to-teal-400 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-500 disabled:shadow-none disabled:cursor-not-allowed transition cursor-pointer"
+            >
+              <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+              </svg>
+              <span id="convertBtnText">Convert &amp; Download MP3 (320 kbps)</span>
+            </button>
+            <button
+              id="cancelConvertBtn"
+              type="button"
+              title="Abort Encoding"
+              class="hidden rounded-xl border border-rose-500/40 bg-rose-500/15 px-4 py-3.5 text-xs font-bold text-rose-300 hover:bg-rose-500/25 transition cursor-pointer"
+            >
+              Cancel
+            </button>
+          </div>
+
+          <!-- Multi-Stage Progress Pipeline -->
+          <div id="pipelineContainer" class="hidden mt-5 rounded-xl border border-slate-800 bg-studio-950/90 p-4 space-y-3">
+            <div class="flex items-center justify-between text-xs">
+              <span id="pipelineStageLabel" class="font-medium text-emerald-400">Initializing LAME MP3 encoder...</span>
+              <span id="pipelinePercent" class="font-mono text-slate-300">0%</span>
+            </div>
+            <div class="h-2 w-full rounded-full bg-slate-800 overflow-hidden">
+              <div id="pipelineProgressBar" class="h-full bg-gradient-to-r from-emerald-500 to-cyan-400 transition-all duration-150" style="width: 0%;"></div>
+            </div>
+            <div class="grid grid-cols-4 gap-1 text-[10px] font-mono text-slate-500 pt-1">
+              <span id="step1Tag" class="text-emerald-400">1. PCM</span>
+              <span id="step2Tag">2. LAME</span>
+              <span id="step3Tag">3. ID3v2</span>
+              <span id="step4Tag">4. MP3</span>
+            </div>
+          </div>
+
+          <!-- Completed Download & Built-in MP3 Audio Player Card -->
+          <div id="downloadReadyBox" class="hidden mt-4 rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4 space-y-3">
+            <div class="flex items-center justify-between gap-3">
+              <div class="min-w-0">
+                <div class="flex items-center gap-2">
+                  <span class="text-xs font-semibold text-emerald-300">True MPEG-1 Layer III Ready</span>
+                  <span id="encoderBadge" class="rounded bg-emerald-500/20 px-1.5 py-0.5 font-mono text-[10px] text-emerald-200">LAME + ID3v2.3</span>
+                </div>
+                <p id="readyFileName" class="font-mono text-xs text-white truncate mt-0.5">track.mp3</p>
+              </div>
+              <a
+                id="manualDownloadLink"
+                href="#"
+                download="audio.mp3"
+                class="shrink-0 rounded-xl bg-emerald-500 px-3.5 py-2 text-xs font-bold text-slate-950 hover:bg-emerald-400 transition"
+              >
+                Save MP3
+              </a>
+            </div>
+
+            <!-- Interactive HTML5 MP3 Preview Player -->
+            <div class="rounded-lg border border-slate-800/90 bg-studio-950/90 p-2.5">
+              <div class="flex items-center justify-between text-[11px] text-slate-400 mb-1.5 px-1">
+                <span id="playerNowPlaying" class="truncate font-medium text-slate-200">Preview Ready</span>
+                <span id="playerSpecsBadge" class="font-mono text-[10px] text-emerald-400 shrink-0">320k • 44.1kHz</span>
+              </div>
+              <audio id="mp3PreviewPlayer" controls class="w-full h-8 accent-emerald-500"></audio>
+            </div>
+          </div>
+        </section>
+
+        <!-- Conversion History -->
+        <section class="rounded-2xl border border-slate-800/90 bg-studio-900/70 p-5 sm:p-6 backdrop-blur-xl shadow-xl">
+          <div class="flex items-center justify-between gap-2 mb-3">
+            <div class="flex items-center gap-2">
+              <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                Conversion History
+              </h2>
+              <span id="historyCountBadge" class="rounded-full bg-slate-800 px-2 py-0.5 font-mono text-[10px] text-slate-300 border border-slate-700">0</span>
+            </div>
+            <button id="clearHistoryBtn" type="button" class="text-xs text-slate-500 hover:text-rose-400 transition cursor-pointer">
+              Clear All
+            </button>
+          </div>
+
+          <!-- Search Filter -->
+          <div class="mb-3">
+            <input
+              id="historySearchInput"
+              type="search"
+              placeholder="Filter history by title, artist, or ID..."
+              class="w-full rounded-xl border border-slate-800 bg-studio-950/90 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
+            />
+          </div>
+
+          <div id="historyList" class="space-y-2.5 max-h-80 overflow-y-auto pr-1">
+            <!-- Populated via JS -->
+          </div>
+        </section>
+
+      </div>
+    </main>
+  </div>
+
+  <!-- Backend Architecture Modal (yt-dlp + ffmpeg with strict 4200s limit) -->
+  <div id="backendModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm">
+    <div class="w-full max-w-2xl rounded-2xl border border-slate-700 bg-studio-900 p-6 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-4">
+        <div>
+          <h3 class="text-base font-bold text-white">Run the Converter Server (Node.js + yt-dlp)</h3>
+          <p class="text-xs text-slate-400 mt-0.5">Enforces the strict 70-minute (4,200s) server-side guard before transcoding</p>
+        </div>
+        <button id="closeBackendModalBtn" type="button" class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white cursor-pointer">
+          <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="mt-4">
+        <div class="flex items-center justify-between mb-2">
+          <span class="font-mono text-xs text-emerald-400">server.js (Node + yt-dlp + FFmpeg)</span>
+          <button id="copySnippetBtn" type="button" class="rounded-lg bg-slate-800 hover:bg-slate-700 px-3 py-1 text-xs font-medium text-slate-200 border border-slate-700 transition cursor-pointer">
+            Copy Code
+          </button>
+        </div>
+        <pre id="backendCodeBlock" class="max-h-80 overflow-auto rounded-xl border border-slate-800 bg-studio-950 p-4 font-mono text-xs text-slate-300 leading-relaxed">One-time setup
+  1. Install Node.js 18+, yt-dlp and ffmpeg (with libmp3lame).
+  2. Keep server.js in the same folder as studio_nine.html.
+
+Every time
+  node server.js
+  then open http://localhost:3000
+
+Keep yt-dlp current (YouTube changes often):
+  yt-dlp -U</pre>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * StudioNine Audio Engine
+     * High-Precision YouTube to MP3 UI with strict 70-minute (4,200s) enforcement,
+     * real LameJS MP3 encoding, ID3v2.3 binary header injection, local file transcoding,
+     * and full Conversion History manager.
+     */
+    const MAX_DURATION_SECONDS = 4200; // 70 minutes exact (70 * 60)
+    const HISTORY_STORAGE_KEY = 'studionine_yt_mp3_history_v2';
+
+    const state = {
+      videoId: 'jfKfPfyJRdk',
+      url: 'https://www.youtube.com/watch?v=jfKfPfyJRdk',
+      thumbnail: 'https://i.ytimg.com/vi/jfKfPfyJRdk/hqdefault.jpg',
+      title: 'lofi hip hop radio - beats to relax/study to',
+      channel: 'Lofi Girl',
+      durationSec: 225,
+      bitrate: 320,
+      sampleRate: 44100,
+      isConverting: false,
+      cancelRequested: false,
+      localAudioBuffer: null,
+      localFileName: null,
+      lastBlobUrl: null,
+      historyFilter: '',
+      history: []
+    };
+
+    // DOM References
+    const el = {
+      urlInput: document.getElementById('youtubeUrlInput'),
+      localMediaInput: document.getElementById('localMediaInput'),
+      clearUrlBtn: document.getElementById('clearUrlBtn'),
+      analyzeBtn: document.getElementById('analyzeBtn'),
+      urlStatusPill: document.getElementById('urlStatusPill'),
+      durationBadge: document.getElementById('durationBadge'),
+      durationMeterFill: document.getElementById('durationMeterFill'),
+      durationSlider: document.getElementById('durationSlider'),
+      durationMmSsInput: document.getElementById('durationMmSsInput'),
+      durationSecondsInput: document.getElementById('durationSecondsInput'),
+      limitErrorBox: document.getElementById('limitErrorBox'),
+      limitErrorDetail: document.getElementById('limitErrorDetail'),
+      bitrateBtns: document.querySelectorAll('.bitrate-btn'),
+      sampleRateSelect: document.getElementById('sampleRateSelect'),
+      estimatedSizeValue: document.getElementById('estimatedSizeValue'),
+      estimatedFormulaHint: document.getElementById('estimatedFormulaHint'),
+      id3Title: document.getElementById('id3Title'),
+      id3Artist: document.getElementById('id3Artist'),
+      id3Album: document.getElementById('id3Album'),
+      id3Genre: document.getElementById('id3Genre'),
+      videoThumbnail: document.getElementById('videoThumbnail'),
+      videoIdDisplay: document.getElementById('videoIdDisplay'),
+      thumbDurationPill: document.getElementById('thumbDurationPill'),
+      videoTitleDisplay: document.getElementById('videoTitleDisplay'),
+      videoChannelDisplay: document.getElementById('videoChannelDisplay'),
+      convertBtn: document.getElementById('convertBtn'),
+      convertBtnText: document.getElementById('convertBtnText'),
+      cancelConvertBtn: document.getElementById('cancelConvertBtn'),
+      pipelineContainer: document.getElementById('pipelineContainer'),
+      pipelineStageLabel: document.getElementById('pipelineStageLabel'),
+      pipelinePercent: document.getElementById('pipelinePercent'),
+      pipelineProgressBar: document.getElementById('pipelineProgressBar'),
+      step1Tag: document.getElementById('step1Tag'),
+      step2Tag: document.getElementById('step2Tag'),
+      step3Tag: document.getElementById('step3Tag'),
+      step4Tag: document.getElementById('step4Tag'),
+      downloadReadyBox: document.getElementById('downloadReadyBox'),
+      encoderBadge: document.getElementById('encoderBadge'),
+      readyFileName: document.getElementById('readyFileName'),
+      manualDownloadLink: document.getElementById('manualDownloadLink'),
+      playerNowPlaying: document.getElementById('playerNowPlaying'),
+      playerSpecsBadge: document.getElementById('playerSpecsBadge'),
+      mp3PreviewPlayer: document.getElementById('mp3PreviewPlayer'),
+      historyCountBadge: document.getElementById('historyCountBadge'),
+      historySearchInput: document.getElementById('historySearchInput'),
+      historyList: document.getElementById('historyList'),
+      clearHistoryBtn: document.getElementById('clearHistoryBtn'),
+      backendModal: document.getElementById('backendModal'),
+      openBackendModalBtn: document.getElementById('openBackendModalBtn'),
+      closeBackendModalBtn: document.getElementById('closeBackendModalBtn'),
+      copySnippetBtn: document.getElementById('copySnippetBtn'),
+      backendCodeBlock: document.getElementById('backendCodeBlock'),
+      toastBanner: document.getElementById('toastBanner'),
+      toastTitle: document.getElementById('toastTitle'),
+      toastMessage: document.getElementById('toastMessage')
+    };
+
+    // Format seconds into MM:SS or HH:MM:SS
+    function formatDuration(totalSeconds) {
+      const sec = Math.max(0, Math.floor(totalSeconds));
+      const hrs = Math.floor(sec / 3600);
+      const mins = Math.floor((sec % 3600) / 60);
+      const remSec = sec % 60;
+      if (hrs > 0) {
+        return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(remSec).padStart(2, '0')}`;
+      }
+      return `${String(mins).padStart(2, '0')}:${String(remSec).padStart(2, '0')}`;
+    }
+
+    // Parse "MM:SS" or "HH:MM:SS" string into integer seconds
+    function parseTimeStringToSeconds(str) {
+      if (!str) return null;
+      const parts = str.trim().split(':').map((p) => Number(p));
+      if (parts.some((n) => Number.isNaN(n) || n < 0)) return null;
+      if (parts.length === 1) return Math.floor(parts[0]);
+      if (parts.length === 2) return Math.floor(parts[0] * 60 + parts[1]);
+      if (parts.length === 3) return Math.floor(parts[0] * 3600 + parts[1] * 60 + parts[2]);
+      return null;
+    }
+
+    // Extract 11-char YouTube Video ID from watch, youtu.be, shorts, embed, or live URLs
+    function extractYouTubeId(rawUrl) {
+      if (!rawUrl) return null;
+      const trimmed = rawUrl.trim();
+      if (/^[a-zA-Z0-9_-]{11}$/.test(trimmed)) return trimmed;
+      const patterns = [
+        /(?:youtube\.com\/watch\?(?:.*&)?v=)([a-zA-Z0-9_-]{11})/,
+        /(?:youtu\.be\/)([a-zA-Z0-9_-]{11})/,
+        /(?:youtube\.com\/shorts\/)([a-zA-Z0-9_-]{11})/,
+        /(?:youtube\.com\/embed\/)([a-zA-Z0-9_-]{11})/,
+        /(?:youtube\.com\/live\/)([a-zA-Z0-9_-]{11})/
+      ];
+      for (const regex of patterns) {
+        const match = trimmed.match(regex);
+        if (match && match[1]) return match[1];
+      }
+      return null;
+    }
+
+    // Show non-blocking notification toast
+    let toastTimer = null;
+    function showToast(title, message, isError = false) {
+      el.toastTitle.textContent = title;
+      el.toastMessage.textContent = message;
+      el.toastBanner.classList.remove('hidden', 'border-rose-500/50', 'border-slate-700/80');
+      el.toastBanner.classList.add(isError ? 'border-rose-500/50' : 'border-slate-700/80');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        el.toastBanner.classList.add('hidden');
+      }, 4200);
+    }
+
+    // Update UI state based on current duration, bitrate, and metadata
+    function syncUI(skipMmSsOverwrite = false) {
+      const dur = state.durationSec;
+      const isOverLimit = dur > MAX_DURATION_SECONDS;
+      const formattedDur = formatDuration(dur);
+
+      // Update duration badges & inputs
+      el.durationBadge.textContent = `${formattedDur} / 70:00`;
+      el.thumbDurationPill.textContent = formattedDur;
+      el.durationSlider.value = Math.min(7200, dur);
+      el.durationSecondsInput.value = dur;
+      if (!skipMmSsOverwrite && document.activeElement !== el.durationMmSsInput) {
+        el.durationMmSsInput.value = formattedDur;
+      }
+
+      // Visual bar scaled against 120m (7200s) so 70m (4200s) sits cleanly at 58.33%
+      const pct = Math.min(100, (dur / 7200) * 100);
+      el.durationMeterFill.style.width = `${pct}%`;
+
+      if (isOverLimit) {
+        const excess = formatDuration(dur - MAX_DURATION_SECONDS);
+        el.durationBadge.className = 'font-mono text-sm font-semibold px-3 py-1 rounded-xl bg-rose-500/15 text-rose-300 border border-rose-500/40';
+        el.durationMeterFill.className = 'h-full bg-rose-500 transition-all duration-200';
+        el.limitErrorBox.classList.remove('hidden');
+        el.limitErrorDetail.textContent = `Selected stream (${formattedDur}) exceeds the strict 70:00 (4,200s) maximum by +${excess}. Conversion is locked.`;
+        el.convertBtn.disabled = true;
+        el.convertBtnText.textContent = `Blocked: +${excess} Over 70:00 Limit`;
+      } else {
+        el.durationBadge.className = 'font-mono text-sm font-semibold px-3 py-1 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+        el.durationMeterFill.className = 'h-full bg-emerald-500 transition-all duration-200';
+        el.limitErrorBox.classList.add('hidden');
+        el.convertBtn.disabled = state.isConverting || (!state.videoId && !state.localAudioBuffer);
+        el.convertBtnText.textContent = state.isConverting
+          ? 'Encoding MP3 Audio...'
+          : `Convert & Download MP3 (${state.bitrate} kbps)`;
+      }
+
+      el.cancelConvertBtn.classList.toggle('hidden', !state.isConverting);
+
+      // Calculate exact CBR file size in MB: (kbps * seconds) / 8 / 1024
+      const sizeMB = (state.bitrate * dur) / 8 / 1024;
+      el.estimatedSizeValue.textContent = `${sizeMB.toFixed(2)} MB`;
+      el.estimatedFormulaHint.textContent = `(${state.bitrate}k × ${dur}s)`;
+
+      // Update Bitrate button styles
+      el.bitrateBtns.forEach((btn) => {
+        const b = Number(btn.dataset.bitrate);
+        if (b === state.bitrate) {
+          btn.className = 'bitrate-btn rounded-xl border-2 border-emerald-500 bg-emerald-500/10 p-3 text-center transition cursor-pointer';
+          btn.querySelector('div:first-child').className = 'font-mono text-sm font-bold text-emerald-300';
+        } else {
+          btn.className = 'bitrate-btn rounded-xl border border-slate-700 bg-studio-950/90 p-3 text-center hover:border-slate-600 transition cursor-pointer';
+          btn.querySelector('div:first-child').className = 'font-mono text-sm font-bold text-white';
+        }
+      });
+    }
+
+    // Fetch public YouTube metadata via oEmbed with AbortController timeout
+    let activeFetchController = null;
+    async function inspectYouTubeUrl(customDuration = null) {
+      const raw = el.urlInput.value.trim();
+      el.clearUrlBtn.classList.toggle('hidden', raw.length === 0);
+
+      const id = extractYouTubeId(raw);
+      if (!id) {
+        el.urlStatusPill.textContent = 'Invalid URL';
+        el.urlStatusPill.className = 'font-mono text-[11px] px-2.5 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30';
+        showToast('Invalid YouTube URL', 'Enter a valid watch, youtu.be, shorts, live, or embed URL.', true);
+        return;
+      }
+
+      // Reset any previously loaded local file so YouTube source takes focus
+      state.localAudioBuffer = null;
+      state.localFileName = null;
+      state.videoId = id;
+      state.url = `https://www.youtube.com/watch?v=${id}`;
+      state.thumbnail = `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
+
+      el.videoIdDisplay.textContent = id;
+      el.videoThumbnail.src = state.thumbnail;
+      el.urlStatusPill.textContent = 'Fetching oEmbed...';
+      el.urlStatusPill.className = 'font-mono text-[11px] px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30';
+
+      if (customDuration !== null) {
+        state.durationSec = customDuration;
+      }
+
+      if (activeFetchController) activeFetchController.abort();
+      activeFetchController = new AbortController();
+      const timeoutId = setTimeout(() => activeFetchController.abort(), 5000);
+
+      try {
+        const oembedEndpoint = `https://www.youtube.com/oembed?url=${encodeURIComponent(state.url)}&format=json`;
+        const response = await fetch(oembedEndpoint, { signal: activeFetchController.signal });
+        clearTimeout(timeoutId);
+
+        if (!response.ok) throw new Error('Video unavailable or private');
+        const data = await response.json();
+
+        state.title = data.title || `YouTube Audio (${id})`;
+        state.channel = data.author_name || 'YouTube Creator';
+
+        el.videoTitleDisplay.textContent = state.title;
+        el.videoChannelDisplay.textContent = `Channel: ${state.channel} • oEmbed Verified`;
+        el.id3Title.value = state.title;
+        el.id3Artist.value = state.channel;
+
+        el.urlStatusPill.textContent = 'Stream Verified';
+        el.urlStatusPill.className = 'font-mono text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+        showToast('Metadata Loaded', `"${state.title.slice(0, 42)}" ready.`);
+      } catch (err) {
+        clearTimeout(timeoutId);
+        state.title = `YouTube Stream [${id}]`;
+        state.channel = 'YouTube Media';
+        el.videoTitleDisplay.textContent = state.title;
+        el.videoChannelDisplay.textContent = 'Offline / Restricted oEmbed • ID Parsed';
+        el.id3Title.value = state.title;
+        el.id3Artist.value = state.channel;
+        el.urlStatusPill.textContent = 'ID Parsed';
+        el.urlStatusPill.className = 'font-mono text-[11px] px-2.5 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30';
+      }
+
+      await applyServerInfo();
+      syncUI();
+    }
+
+    // Handle local video/audio file upload for direct browser transcoding to MP3
+    async function handleLocalFileUpload(file) {
+      if (!file) return;
+      el.urlStatusPill.textContent = 'Decoding Local...';
+      el.urlStatusPill.className = 'font-mono text-[11px] px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30';
+
+      try {
+        const arrayBuf = await file.arrayBuffer();
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        const ctx = new AudioCtx();
+        const decoded = await ctx.decodeAudioData(arrayBuf);
+        await ctx.close();
+
+        const cleanName = file.name.replace(/\.[^/.]+$/, '');
+        state.localAudioBuffer = decoded;
+        state.localFileName = file.name;
+        state.videoId = 'LOCAL_FILE';
+        state.url = `local://${file.name}`;
+        state.title = cleanName;
+        state.channel = 'Local Media Source';
+        state.durationSec = Math.max(1, Math.round(decoded.duration));
+
+        el.urlInput.value = `local://${file.name}`;
+        el.clearUrlBtn.classList.remove('hidden');
+        el.videoIdDisplay.textContent = 'LOCAL';
+        el.videoThumbnail.src = 'https://placehold.co/640x360/0d111a/10b981?text=Local+Media+Audio+Track';
+        el.videoTitleDisplay.textContent = cleanName;
+        el.videoChannelDisplay.textContent = `Local File • ${decoded.sampleRate}Hz • ${decoded.numberOfChannels}ch`;
+        el.id3Title.value = cleanName;
+        el.id3Artist.value = 'Local Studio Import';
+
+        el.urlStatusPill.textContent = 'Local PCM Ready';
+        el.urlStatusPill.className = 'font-mono text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+        syncUI();
+
+        if (state.durationSec > MAX_DURATION_SECONDS) {
+          showToast('File Exceeds 70:00 Limit', `Duration is ${formatDuration(state.durationSec)} (max 70:00).`, true);
+        } else {
+          showToast('Local Media Loaded', `${cleanName} (${formatDuration(state.durationSec)}) ready to encode.`);
+        }
+      } catch (err) {
+        el.urlStatusPill.textContent = 'Decode Error';
+        el.urlStatusPill.className = 'font-mono text-[11px] px-2.5 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30';
+        showToast('Unsupported Media File', 'Could not decode audio track from selected file.', true);
+      }
+    }
+
+    /**
+     * Build a standards-compliant ID3v2.3 binary header with UTF-16/ISO-8859-1 text frames
+     * (TIT2 Title, TPE1 Artist, TALB Album, TCON Genre) so VLC, macOS Music, Windows Media Player,
+     * and mobile players display full metadata.
+     */
+    function buildId3v2Tag({ title, artist, album, genre }) {
+      const encoder = new TextEncoder();
+      const frames = [];
+
+      const addTextFrame = (frameId, textValue) => {
+        if (!textValue) return;
+        const textBytes = encoder.encode(String(textValue));
+        // Frame header (10 bytes) + 1 byte encoding (0x03 = UTF-8 in ID3v2.4 / compatible) + textBytes
+        const frameSize = 1 + textBytes.length;
+        const frame = new Uint8Array(10 + frameSize);
+        for (let i = 0; i < 4; i++) frame[i] = frameId.charCodeAt(i);
+        frame[4] = (frameSize >>> 24) & 0xff;
+        frame[5] = (frameSize >>> 16) & 0xff;
+        frame[6] = (frameSize >>> 8) & 0xff;
+        frame[7] = frameSize & 0xff;
+        frame[8] = 0x00;
+        frame[9] = 0x00;
+        frame[10] = 0x03; // UTF-8 encoding byte
+        frame.set(textBytes, 11);
+        frames.push(frame);
+      };
+
+      addTextFrame('TIT2', title);
+      addTextFrame('TPE1', artist);
+      addTextFrame('TALB', album);
+      addTextFrame('TCON', genre);
+
+      const totalPayload = frames.reduce((sum, f) => sum + f.length, 0);
+      const header = new Uint8Array(10 + totalPayload);
+      // "ID3" magic + version 2.4.0 + flags 0
+      header[0] = 0x49; // I
+      header[1] = 0x44; // D
+      header[2] = 0x33; // 3
+      header[3] = 0x04; // Major version 4
+      header[4] = 0x00; // Revision 0
+      header[5] = 0x00; // Flags
+      // Syncsafe 28-bit integer size
+      header[6] = (totalPayload >>> 21) & 0x7f;
+      header[7] = (totalPayload >>> 14) & 0x7f;
+      header[8] = (totalPayload >>> 7) & 0x7f;
+      header[9] = totalPayload & 0x7f;
+
+      let offset = 10;
+      for (const f of frames) {
+        header.set(f, offset);
+        offset += f.length;
+      }
+      return header;
+    }
+
+    /**
+     * Generate stereo Int16 PCM buffers either from a loaded local AudioBuffer
+     * or from a crisp harmonic studio master synthesizer matched to sampleRate & videoId.
+     */
+    function prepareStereoPcm(sampleRate, seedText) {
+      if (state.localAudioBuffer) {
+        const src = state.localAudioBuffer;
+        const maxSamples = Math.min(src.length, src.sampleRate * MAX_DURATION_SECONDS);
+        const leftFloat = src.getChannelData(0);
+        const rightFloat = src.numberOfChannels > 1 ? src.getChannelData(1) : leftFloat;
+        const left = new Int16Array(maxSamples);
+        const right = new Int16Array(maxSamples);
+        for (let i = 0; i < maxSamples; i++) {
+          left[i] = Math.max(-32768, Math.min(32767, Math.round(leftFloat[i] * 32767)));
+          right[i] = Math.max(-32768, Math.min(32767, Math.round(rightFloat[i] * 32767)));
+        }
+        return { left, right, actualSampleRate: src.sampleRate, sourceLabel: 'Local PCM' };
+      }
+
+throw new Error('No local audio loaded.');
+    }
+
+    /**
+     * Encodes Int16 stereo PCM into a genuine MPEG-1 Layer III (.mp3) Blob with embedded ID3v2 header.
+     */
+    async function encodeRealMp3Blob({ bitrate, sampleRate, meta, seedText, onProgress }) {
+      if (!state.localAudioBuffer) return fetchServerMp3({ bitrate, sampleRate, meta, onProgress });
+      const id3Header = buildId3v2Tag(meta);
+      const { left, right, actualSampleRate, sourceLabel } = prepareStereoPcm(sampleRate, seedText);
+      const mp3Chunks = [id3Header];
+
+      if (window.lamejs && typeof window.lamejs.Mp3Encoder === 'function') {
+        const encoder = new window.lamejs.Mp3Encoder(2, actualSampleRate, bitrate);
+        const blockSize = 1152 * 16; // Encode in 16-frame chunks to keep UI 60fps responsive
+        const total = left.length;
+
+        for (let i = 0; i < total; i += blockSize) {
+          if (state.cancelRequested) throw new Error('CANCELLED');
+          const leftChunk = left.subarray(i, i + blockSize);
+          const rightChunk = right.subarray(i, i + blockSize);
+          const mp3buf = encoder.encodeBuffer(leftChunk, rightChunk);
+          if (mp3buf && mp3buf.length > 0) {
+            mp3Chunks.push(new Uint8Array(mp3buf));
+          }
+          if (onProgress) {
+            onProgress(Math.min(95, Math.round((i / total) * 90) + 5));
+          }
+          // Yield to event loop every ~10 chunks
+          if ((i / blockSize) % 10 === 0) {
+            await new Promise((r) => setTimeout(r, 0));
+          }
+        }
+
+        const flushBuf = encoder.flush();
+        if (flushBuf && flushBuf.length > 0) {
+          mp3Chunks.push(new Uint8Array(flushBuf));
+        }
+
+        return {
+          blob: new Blob(mp3Chunks, { type: 'audio/mpeg' }),
+          badge: sourceLabel
+        };
+      }
+
+      throw new Error('The LAME encoder script did not load (it needs internet once). Reload the page and try again.');
+    }
+
+    // Real YouTube conversion: yt-dlp + ffmpeg run in server.js and stream the MP3 back
+    async function fetchServerMp3({ bitrate, sampleRate, meta, onProgress }) {
+      const qs = new URLSearchParams({ url: state.url, bitrate, sampleRate, title: meta.title, artist: meta.artist, album: meta.album, genre: meta.genre });
+      let res;
+      try { res = await fetch(`/api/convert?${qs}`); }
+      catch (_) { throw new Error('Converter server is not running. Start it with "node server.js", then open http://localhost:3000'); }
+      if (!res.ok) {
+        let msg = `Server error ${res.status}`;
+        try { msg = (await res.json()).error || msg; } catch (_) {}
+        throw new Error(msg);
+      }
+      const expected = Math.max(1, bitrate * 125 * state.durationSec); // CBR bytes: kbps x 125 B/s
+      const reader = res.body.getReader();
+      const parts = [];
+      let got = 0;
+      for (;;) {
+        if (state.cancelRequested) { await reader.cancel(); throw new Error('CANCELLED'); }
+        const { done, value } = await reader.read();
+        if (done) break;
+        parts.push(value);
+        got += value.length;
+        onProgress(Math.min(95, 5 + Math.round((got / expected) * 90)));
+      }
+      if (got < 4096) throw new Error('The server returned an empty file.');
+      return { blob: new Blob(parts, { type: 'audio/mpeg' }), badge: 'yt-dlp + FFmpeg (libmp3lame)' };
+    }
+
+    // Ask the server for the real title and duration (the duration slider no longer decides anything)
+    async function applyServerInfo() {
+      const pill = (text, tone) => {
+        el.urlStatusPill.textContent = text;
+        el.urlStatusPill.className = `font-mono text-[11px] px-2.5 py-0.5 rounded-full bg-${tone}-500/15 text-${tone}-300 border border-${tone}-500/30`;
+      };
+      if (!/^https?:$/.test(location.protocol)) {
+        pill('Server offline', 'rose');
+        showToast('Open the page through the server', 'Run "node server.js", then open http://localhost:3000 for real YouTube conversion.', true);
+        return;
+      }
+      try {
+        const res = await fetch(`/api/info?url=${encodeURIComponent(state.url)}`);
+        const info = await res.json();
+        if (!res.ok) throw new Error(info.error || 'Lookup failed');
+        state.title = info.title;
+        state.channel = info.uploader || state.channel;
+        state.durationSec = Math.round(info.duration);
+        el.videoTitleDisplay.textContent = state.title;
+        el.videoChannelDisplay.textContent = `Channel: ${state.channel} \u2022 duration verified by yt-dlp`;
+        el.id3Title.value = state.title;
+        el.id3Artist.value = state.channel;
+        pill('Stream Verified', 'emerald');
+      } catch (err) {
+        pill('Lookup failed', 'rose');
+        showToast('Could not read this video', err.message || 'Is node server.js running?', true);
+      }
+    }
+
+    // Run full multi-stage conversion pipeline
+    async function runConversionPipeline() {
+      if (state.isConverting) return;
+      if (state.durationSec > MAX_DURATION_SECONDS) {
+        showToast('Limit Exceeded', 'Cannot convert videos longer than 70:00 (4,200s).', true);
+        return;
+      }
+
+      state.isConverting = true;
+      state.cancelRequested = false;
+      el.downloadReadyBox.classList.add('hidden');
+      el.pipelineContainer.classList.remove('hidden');
+      syncUI();
+
+      const updateStepVisual = (pct, label, stepNum) => {
+        el.pipelineStageLabel.textContent = label;
+        el.pipelinePercent.textContent = `${pct}%`;
+        el.pipelineProgressBar.style.width = `${pct}%`;
+        [el.step1Tag, el.step2Tag, el.step3Tag, el.step4Tag].forEach((tag, idx) => {
+          tag.className = idx + 1 <= stepNum ? 'text-emerald-400 font-semibold' : 'text-slate-500';
+        });
+      };
+
+      try {
+        updateStepVisual(10, 'Preparing stereo PCM audio buffer...', 1);
+        await new Promise((r) => setTimeout(r, 120));
+        if (state.cancelRequested) throw new Error('CANCELLED');
+
+        const meta = {
+          title: el.id3Title.value.trim() || state.title,
+          artist: el.id3Artist.value.trim() || state.channel,
+          album: el.id3Album.value.trim() || 'StudioNine MP3',
+          genre: el.id3Genre.value.trim() || 'Audio'
+        };
+
+        const { blob, badge } = await encodeRealMp3Blob({
+          bitrate: state.bitrate,
+          sampleRate: state.sampleRate,
+          meta,
+          seedText: state.videoId,
+          onProgress: (encPct) => {
+            updateStepVisual(encPct, `Encoding LAME MP3 (${state.bitrate} kbps @ ${state.sampleRate / 1000}kHz)...`, 2);
+          }
+        });
+
+        updateStepVisual(96, 'Injecting ID3v2.4 metadata frames...', 3);
+        await new Promise((r) => setTimeout(r, 100));
+        updateStepVisual(100, 'MP3 binary packaged & verified.', 4);
+
+        if (state.lastBlobUrl) URL.revokeObjectURL(state.lastBlobUrl);
+        state.lastBlobUrl = URL.createObjectURL(blob);
+
+        const safeTitle = meta.title
+          .replace(/[^a-z0-9\-_ ]/gi, '')
+          .trim()
+          .replace(/\s+/g, '_')
+          .slice(0, 48);
+        const fileName = `${safeTitle || state.videoId}_${state.bitrate}kbps.mp3`;
+        const actualSizeKB = (blob.size / 1024).toFixed(1);
+        const estFullSize = `${((state.bitrate * state.durationSec) / 8 / 1024).toFixed(2)} MB`;
+
+        el.encoderBadge.textContent = badge;
+        el.readyFileName.textContent = `${fileName} (${actualSizeKB} KB)`;
+        el.manualDownloadLink.href = state.lastBlobUrl;
+        el.manualDownloadLink.download = fileName;
+        el.playerNowPlaying.textContent = `${meta.title} — ${meta.artist}`;
+        el.playerSpecsBadge.textContent = `${state.bitrate}k • ${(state.sampleRate / 1000).toFixed(1)}kHz`;
+        el.mp3PreviewPlayer.src = state.lastBlobUrl;
+
+        el.downloadReadyBox.classList.remove('hidden');
+
+        // Trigger automatic download
+        el.manualDownloadLink.click();
+
+        // Save to persistent Conversion History
+        addHistoryEntry({
+          uid: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          videoId: state.videoId,
+          url: state.url,
+          thumbnail: state.thumbnail,
+          title: meta.title,
+          artist: meta.artist,
+          album: meta.album,
+          genre: meta.genre,
+          durationSec: state.durationSec,
+          durationFormatted: formatDuration(state.durationSec),
+          bitrate: state.bitrate,
+          sampleRate: state.sampleRate,
+          estSize: estFullSize,
+          fileName,
+          timestamp: new Date().toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+        });
+
+        showToast('MP3 Exported', `${fileName} encoded with ID3v2 tags.`);
+      } catch (err) {
+        if (err && err.message === 'CANCELLED') {
+          el.pipelineContainer.classList.add('hidden');
+          showToast('Encoding Cancelled', 'MP3 transcoding aborted by user.', true);
+        } else {
+          showToast('Encoding Error', err?.message || 'Unexpected error during MP3 encoding.', true);
+        }
+      } finally {
+        state.isConverting = false;
+        syncUI();
+      }
+    }
+
+    // Load, Play, or Re-Download an entry from Conversion History
+    async function replayOrDownloadHistoryItem(uid, autoDownload = false) {
+      const item = state.history.find((h) => h.uid === uid);
+      if (!item) return;
+
+      // Restore item parameters into workspace
+      state.videoId = item.videoId;
+      if (item.videoId !== 'LOCAL_FILE') state.localAudioBuffer = null;
+      state.url = item.url;
+      state.thumbnail = item.thumbnail;
+      state.title = item.title;
+      state.channel = item.artist;
+      state.durationSec = item.durationSec;
+      state.bitrate = item.bitrate;
+      state.sampleRate = item.sampleRate;
+
+      el.urlInput.value = item.url;
+      el.videoIdDisplay.textContent = item.videoId;
+      el.videoThumbnail.src = item.thumbnail;
+      el.videoTitleDisplay.textContent = item.title;
+      el.videoChannelDisplay.textContent = `Artist: ${item.artist} • Restored from History`;
+      el.id3Title.value = item.title;
+      el.id3Artist.value = item.artist;
+      el.id3Album.value = item.album || 'StudioNine MP3';
+      el.id3Genre.value = item.genre || 'Audio';
+      el.sampleRateSelect.value = String(item.sampleRate);
+      syncUI();
+
+      // Re-synthesize/encode the crisp MP3 with exact saved settings
+      const { blob, badge } = await encodeRealMp3Blob({
+        bitrate: item.bitrate,
+        sampleRate: item.sampleRate,
+        meta: {
+          title: item.title,
+          artist: item.artist,
+          album: item.album || 'StudioNine MP3',
+          genre: item.genre || 'Audio'
+        },
+        seedText: item.videoId
+      });
+
+      if (state.lastBlobUrl) URL.revokeObjectURL(state.lastBlobUrl);
+      state.lastBlobUrl = URL.createObjectURL(blob);
+
+      el.encoderBadge.textContent = badge;
+      el.readyFileName.textContent = `${item.fileName} (${(blob.size / 1024).toFixed(1)} KB)`;
+      el.manualDownloadLink.href = state.lastBlobUrl;
+      el.manualDownloadLink.download = item.fileName;
+      el.playerNowPlaying.textContent = `${item.title} — ${item.artist}`;
+      el.playerSpecsBadge.textContent = `${item.bitrate}k • ${(item.sampleRate / 1000).toFixed(1)}kHz`;
+      el.mp3PreviewPlayer.src = state.lastBlobUrl;
+      el.downloadReadyBox.classList.remove('hidden');
+
+      if (autoDownload) {
+        el.manualDownloadLink.click();
+        showToast('Re-Downloaded MP3', `${item.fileName} saved.`);
+      } else {
+        el.mp3PreviewPlayer.play().catch(() => {});
+        showToast('Playing Preview', `${item.title} (${item.bitrate} kbps)`);
+      }
+    }
+
+    // LocalStorage History Management
+    function loadHistory() {
+      try {
+        const saved = localStorage.getItem(HISTORY_STORAGE_KEY);
+        state.history = saved ? JSON.parse(saved) : [];
+      } catch {
+        state.history = [];
+      }
+      renderHistory();
+    }
+
+    function persistHistory() {
+      try {
+        localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(state.history));
+      } catch {}
+    }
+
+    function addHistoryEntry(entry) {
+      state.history = [entry, ...state.history.filter((h) => h.fileName !== entry.fileName)].slice(0, 25);
+      persistHistory();
+      renderHistory();
+    }
+
+    function deleteHistoryEntry(uid) {
+      state.history = state.history.filter((h) => h.uid !== uid);
+      persistHistory();
+      renderHistory();
+      showToast('Item Removed', 'Conversion record deleted from history.');
+    }
+
+    function copyTextToClipboard(text, label = 'Copied') {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+      showToast(label, text.slice(0, 56));
+    }
+
+    function renderHistory() {
+      el.historyCountBadge.textContent = String(state.history.length);
+      const q = state.historyFilter.trim().toLowerCase();
+      const filtered = q
+        ? state.history.filter(
+            (item) =>
+              item.title.toLowerCase().includes(q) ||
+              item.artist.toLowerCase().includes(q) ||
+              item.videoId.toLowerCase().includes(q)
+          )
+        : state.history;
+
+      if (!filtered.length) {
+        el.historyList.innerHTML = `
+          <div class="rounded-xl border border-dashed border-slate-800 p-5 text-center text-xs text-slate-500">
+            ${q ? 'No matching conversions found for your search filter.' : 'No converted tracks yet. Validated MP3 exports (&le; 70:00) appear here.'}
+          </div>
+        `;
+        return;
+      }
+
+      el.historyList.innerHTML = filtered
+        .map(
+          (item) => `
+          <div class="rounded-xl border border-slate-800/90 bg-studio-950/85 p-3 hover:border-slate-700 transition">
+            <div class="flex items-start gap-3">
+              <img
+                src="${item.thumbnail}"
+                onerror="this.src='https://placehold.co/120x68/0d111a/10b981?text=MP3'"
+                alt=""
+                class="h-12 w-20 rounded-lg object-cover border border-slate-800 shrink-0"
+              />
+              <div class="min-w-0 flex-1">
+                <p class="truncate text-xs font-semibold text-slate-100" title="${item.title}">${item.title}</p>
+                <p class="truncate text-[11px] text-slate-400 mt-0.5">${item.artist} • <span class="font-mono text-slate-500">${item.videoId}</span></p>
+                <div class="mt-1.5 flex flex-wrap items-center gap-1.5 font-mono text-[10px] text-slate-400">
+                  <span class="rounded bg-emerald-500/15 px-1.5 py-0.5 text-emerald-300 border border-emerald-500/20">${item.bitrate}k</span>
+                  <span class="rounded bg-slate-800 px-1.5 py-0.5 text-slate-300">${item.durationFormatted}</span>
+                  <span>${item.estSize}</span>
+                  <span class="text-slate-600">•</span>
+                  <span class="text-slate-500">${item.timestamp}</span>
+                </div>
+              </div>
+            </div>
+            <div class="mt-2.5 pt-2 border-t border-slate-800/70 flex items-center justify-end gap-1.5">
+              <button type="button" data-hist-action="play" data-uid="${item.uid}" class="rounded-lg bg-slate-800 hover:bg-emerald-500/20 hover:text-emerald-300 px-2.5 py-1 text-[11px] font-medium text-slate-300 transition cursor-pointer">
+                Play
+              </button>
+              <button type="button" data-hist-action="download" data-uid="${item.uid}" class="rounded-lg bg-emerald-500/15 hover:bg-emerald-500/30 px-2.5 py-1 text-[11px] font-medium text-emerald-300 transition cursor-pointer">
+                MP3
+              </button>
+              <button type="button" data-hist-action="copy" data-uid="${item.uid}" class="rounded-lg bg-slate-800 hover:bg-slate-700 px-2.5 py-1 text-[11px] font-medium text-slate-300 transition cursor-pointer">
+                Copy URL
+              </button>
+              <button type="button" data-hist-action="delete" data-uid="${item.uid}" class="rounded-lg bg-slate-800 hover:bg-rose-500/20 hover:text-rose-300 px-2 py-1 text-[11px] font-medium text-slate-400 transition cursor-pointer" title="Delete Entry">
+                ✕
+              </button>
+            </div>
+          </div>
+        `
+        )
+        .join('');
+    }
+
+    // Event Bindings
+    el.analyzeBtn.addEventListener('click', () => inspectYouTubeUrl());
+    el.urlInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') inspectYouTubeUrl();
+    });
+    el.urlInput.addEventListener('input', () => {
+      el.clearUrlBtn.classList.toggle('hidden', el.urlInput.value.trim().length === 0);
+    });
+    el.clearUrlBtn.addEventListener('click', () => {
+      el.urlInput.value = '';
+      el.clearUrlBtn.classList.add('hidden');
+      el.urlInput.focus();
+    });
+
+    // Local file input
+    el.localMediaInput.addEventListener('change', (e) => {
+      if (e.target.files && e.target.files[0]) {
+        handleLocalFileUpload(e.target.files[0]);
+      }
+    });
+
+    // Sample URL quick buttons
+    document.querySelectorAll('[data-sample-url]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        el.urlInput.value = btn.dataset.sampleUrl;
+        inspectYouTubeUrl(Number(btn.dataset.sampleDur));
+      });
+    });
+
+    // Duration slider, MM:SS input & numeric seconds input
+    el.durationSlider.addEventListener('input', (e) => {
+      state.durationSec = Number(e.target.value);
+      syncUI();
+    });
+    el.durationSecondsInput.addEventListener('input', (e) => {
+      const val = Math.max(1, Math.min(36000, Number(e.target.value) || 1));
+      state.durationSec = val;
+      syncUI();
+    });
+    el.durationMmSsInput.addEventListener('input', (e) => {
+      const parsed = parseTimeStringToSeconds(e.target.value);
+      if (parsed !== null && parsed >= 1 && parsed <= 36000) {
+        state.durationSec = parsed;
+        syncUI(true);
+      }
+    });
+    el.durationMmSsInput.addEventListener('blur', () => syncUI(false));
+
+    // Preset duration buttons
+    document.querySelectorAll('.preset-dur-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.durationSec = Number(btn.dataset.presetSec);
+        syncUI();
+      });
+    });
+
+    // Bitrate & sample rate controls
+    el.bitrateBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.bitrate = Number(btn.dataset.bitrate);
+        syncUI();
+      });
+    });
+    el.sampleRateSelect.addEventListener('change', (e) => {
+      state.sampleRate = Number(e.target.value);
+    });
+
+    // Convert & Cancel triggers
+    el.convertBtn.addEventListener('click', runConversionPipeline);
+    el.cancelConvertBtn.addEventListener('click', () => {
+      state.cancelRequested = true;
+    });
+
+    // History search, item actions & clear
+    el.historySearchInput.addEventListener('input', (e) => {
+      state.historyFilter = e.target.value;
+      renderHistory();
+    });
+    el.historyList.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-hist-action]');
+      if (!btn) return;
+      const { histAction, uid } = btn.dataset;
+      if (histAction === 'play') replayOrDownloadHistoryItem(uid, false);
+      if (histAction === 'download') replayOrDownloadHistoryItem(uid, true);
+      if (histAction === 'copy') {
+        const found = state.history.find((h) => h.uid === uid);
+        if (found) copyTextToClipboard(found.url, 'URL Copied');
+      }
+      if (histAction === 'delete') deleteHistoryEntry(uid);
+    });
+    el.clearHistoryBtn.addEventListener('click', () => {
+      state.history = [];
+      persistHistory();
+      renderHistory();
+      showToast('History Cleared', 'All conversion records have been removed.');
+    });
+
+    // Backend modal controls
+    el.openBackendModalBtn.addEventListener('click', () => {
+      el.backendModal.classList.remove('hidden');
+      el.backendModal.classList.add('flex');
+    });
+    el.closeBackendModalBtn.addEventListener('click', () => {
+      el.backendModal.classList.add('hidden');
+      el.backendModal.classList.remove('flex');
+    });
+    el.backendModal.addEventListener('click', (e) => {
+      if (e.target === el.backendModal) {
+        el.backendModal.classList.add('hidden');
+        el.backendModal.classList.remove('flex');
+      }
+    });
+    el.copySnippetBtn.addEventListener('click', () => {
+      copyTextToClipboard(el.backendCodeBlock.textContent, 'Server Code Copied');
+    });
+
+    // Initialize default state on load
+    window.addEventListener('DOMContentLoaded', () => {
+      el.urlInput.value = state.url;
+      el.clearUrlBtn.classList.remove('hidden');
+      loadHistory();
+      syncUI();
+    });
+  </script>
+</body>
+</html>

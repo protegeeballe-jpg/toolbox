@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Toolbox</title>
+<style>
+  :root { --bg:#0b0f19; --panel:#111827; --line:#232f46; --text:#e2e8f0; --mute:#94a3b8; --accent:#10b981; color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--bg); color: var(--text); font: 14px/1.4 Inter, system-ui, sans-serif; display: grid; grid-template-columns: 224px 1fr; }
+  nav { background: var(--panel); border-right: 1px solid var(--line); padding: 16px 12px; display: flex; flex-direction: column; gap: 4px; overflow-y: auto; }
+  nav h1 { font-size: 16px; margin: 0 8px 14px; letter-spacing: -.01em; }
+  nav h1 span { color: var(--accent); }
+  .tab { all: unset; box-sizing: border-box; display: flex; flex-direction: column; gap: 1px; padding: 9px 10px; border-radius: 10px; cursor: pointer; border: 1px solid transparent; }
+  .tab:hover:not([disabled]) { background: #172036; }
+  .tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .tab[aria-selected="true"] { background: #15281f; border-color: #1f5f46; }
+  .tab small { color: var(--mute); font-size: 11px; }
+  .tab[disabled] { opacity: .45; cursor: default; }
+  main { position: relative; min-width: 0; display: flex; flex-direction: column; }
+  #banner { display: none; background: #3b2a08; color: #fcd34d; padding: 8px 14px; font-size: 12px; border-bottom: 1px solid #5b4310; }
+  #stage { flex: 1; position: relative; min-height: 0; }
+  iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: var(--bg); }
+  iframe[hidden] { display: none; }
+  #empty { padding: 48px 24px; color: var(--mute); }
+  @media (max-width: 760px) {
+    body { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+    nav { flex-direction: row; align-items: center; border-right: 0; border-bottom: 1px solid var(--line); padding: 8px; overflow-x: auto; }
+    nav h1 { display: none; }
+    .tab { flex: none; }
+  }
+</style>
+</head>
+<body>
+<nav id="nav" role="tablist" aria-label="Tools"><h1>Tool<span>box</span></h1></nav>
+<main>
+  <div id="banner">Open this page through the toolbox server for everything to work: run <b>node server/server.js</b>, then visit <b>http://localhost:3000</b>.</div>
+  <div id="stage"><p id="empty">Pick a tool.</p></div>
+</main>
+<script>
+  // To add a tool: drop its page into /tools and add one line here.
+  const TOOLS = [
+    { id: 'transcriber',      name: 'Transcriber',      note: 'Whisper, runs in your browser', src: 'tools/transcriber.html' },
+    { id: 'youtube-mp3',      name: 'YouTube \u2192 MP3', note: 'needs the toolbox server',      src: 'tools/youtube-mp3.html' },
+    { id: 'md-json',          name: 'Markdown \u2192 JSON', note: 'coming soon', soon: true },
+    { id: 'translator',       name: 'Text translator',  note: 'coming soon', soon: true },
+    { id: 'audio-translator', name: 'Audio translator', note: 'coming soon', soon: true }
+  ];
+  const nav = document.getElementById('nav');
+  const stage = document.getElementById('stage');
+  const frames = {};   // created on first visit, then kept alive so a running job is never interrupted
+
+  if (location.protocol === 'file:') document.getElementById('banner').style.display = 'block';
+
+  TOOLS.forEach((t) => {
+    const b = document.createElement('button');
+    b.className = 'tab'; b.id = 'tab-' + t.id; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', 'false');
+    const name = document.createElement('span'); name.textContent = t.name;
+    const note = document.createElement('small'); note.textContent = t.note;
+    b.append(name, note);
+    if (t.soon) b.disabled = true; else b.addEventListener('click', () => { location.hash = t.id; });
+    nav.appendChild(b);
+  });
+
+  function show(id) {
+    const tool = TOOLS.find((t) => t.id === id && !t.soon);
+    if (!tool) return;
+    document.getElementById('empty')?.remove();
+    if (!frames[id]) {
+      const f = document.createElement('iframe');
+      f.src = tool.src; f.title = tool.name;
+      f.allow = 'clipboard-write; fullscreen';
+      stage.appendChild(f);
+      frames[id] = f;
+    }
+    Object.entries(frames).forEach(([k, f]) => { f.hidden = k !== id; });
+    TOOLS.forEach((t) => document.getElementById('tab-' + t.id).setAttribute('aria-selected', String(t.id === id)));
+    document.title = tool.name + ' \u2022 Toolbox';
+  }
+
+  window.addEventListener('hashchange', () => show(location.hash.slice(1)));
+  show(location.hash.slice(1) || TOOLS[0].id);
+</script>
+</body>
+</html>
