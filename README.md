@@ -43,10 +43,13 @@ The server binds to `127.0.0.1` and is intended for local use. It has no npm pac
 
 ### Text Translator
 
-- Select an explicit source language and target language.
-- Uses the MyMemory Translation API. Text is sent to that service; do not submit confidential information.
-- The free anonymous allowance is 5,000 characters per day, and each API request is limited to 500 bytes. Long text is split into smaller requests automatically, up to the daily limit.
-- Translation quality and pair availability vary. Review important translations before relying on them.
+- Uses a user-initiated external link to the official Google Translate website; Toolbox does not call an unofficial endpoint or Google translation API.
+- Select a source and target language from the Toolbox list, or choose additional languages directly on Google Translate.
+- The text is sent to Google only when the user acknowledges the disclosure and clicks **Open Google Translate**. The text is included in the destination URL, so it may also appear in the browser's address/history.
+- Google Translate opens in a separate tab. The user copies the translated result from Google and pastes it back into Toolbox; the app does not scrape, embed, or automatically retrieve Google's page content.
+- Google’s Terms of Service and Privacy Policy apply to the text submitted to Google. Do not submit passwords, personal identifiers, confidential information, or text that you do not have the right to share. Use by children should be guided by a parent or guardian.
+- Toolbox is independent and is not affiliated with or endorsed by Google. Google's language support, limits, quality and availability may change.
+
 
 ## Notes
 
