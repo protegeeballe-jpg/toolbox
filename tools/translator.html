@@ -3,62 +3,110 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b0f19">
   <title>Text Translator · Toolbox</title>
   <style>
-    :root{color-scheme:dark;--bg:#0b0f19;--panel:#111827;--line:#26334a;--text:#e5edf8;--muted:#97a6bc;--green:#10b981;--blue:#818cf8}
+    :root{color-scheme:dark;--bg:#0b0f19;--panel:#111827;--line:#26334a;--text:#e5edf8;--muted:#97a6bc;--green:#10b981;--blue:#818cf8;--warn:#fbbf24}
     *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.55 Inter,system-ui,sans-serif}
-    main{max-width:1050px;margin:0 auto;padding:clamp(18px,4vw,38px)}h1{font-size:clamp(23px,3vw,30px);margin:0 0 8px;letter-spacing:-.03em}
+    main{max-width:1050px;margin:0 auto;padding:clamp(18px,4vw,38px)}
+    h1{font-size:clamp(23px,3vw,30px);margin:0 0 8px;letter-spacing:-.03em}
     p{color:var(--muted)}.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;margin-top:18px}
     .language-row{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:12px;align-items:end}
     label{display:block;font-size:12px;font-weight:650;margin:0 0 8px;color:#cbd5e1}
-    select,textarea,input{width:100%;background:#0b1220;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:12px;font:inherit}
-    select{min-height:44px}textarea{resize:vertical;min-height:245px;line-height:1.6}textarea:focus,select:focus,input:focus{outline:2px solid #10b98155;border-color:var(--green)}
+    select,textarea{width:100%;background:#0b1220;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:12px;font:inherit}
+    select{min-height:44px}textarea{resize:vertical;min-height:230px;line-height:1.65}
+    textarea:focus,select:focus{outline:2px solid #10b98155;border-color:var(--green)}
     button{border:0;border-radius:10px;background:var(--green);color:#06251b;font-weight:750;padding:11px 16px;cursor:pointer}
     button:disabled{opacity:.45;cursor:not-allowed}.secondary{background:#1e293b;color:var(--text);border:1px solid var(--line)}
     .swap{height:44px;width:44px;padding:0;font-size:18px;background:#1e293b;color:var(--text);border:1px solid var(--line)}
-    .editors{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:18px}.editor-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+    .editors{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:18px}
+    .editor-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
     .editor-head label{margin:0}.counter{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
-    .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}.status{min-height:22px;margin-top:14px;color:#6ee7b7;font-size:13px}
-    .hint{font-size:12px;color:var(--muted)}.progress{height:6px;border-radius:9px;background:#202c40;overflow:hidden;margin-top:12px}.progress>div{height:100%;width:0;background:var(--green);transition:width .2s}
-    @media(max-width:720px){.language-row{grid-template-columns:1fr 44px 1fr;gap:7px}.editors{grid-template-columns:1fr}textarea{min-height:180px}}
-    @media(max-width:430px){.language-row{grid-template-columns:1fr 40px 1fr}.language-row select{padding:9px;font-size:12px}}
+    .translate-action{margin-top:14px}
+    .primary-link{display:inline-flex;align-items:center;justify-content:center;border-radius:10px;background:var(--green);color:#06251b;font-weight:750;padding:11px 16px;text-decoration:none}
+    .primary-link:hover{text-decoration:none;filter:brightness(1.08)}
+    .primary-link[aria-disabled="true"]{opacity:.45;pointer-events:none}
+    .status{min-height:22px;margin-top:14px;color:#6ee7b7;font-size:13px}
+    .hint{font-size:12px;color:var(--muted)}
+    .notice{border:1px solid #71551e;background:#2b210d;border-radius:12px;padding:13px 14px;margin-top:16px;color:#f5d58b;font-size:12px;line-height:1.55}
+    .notice strong{color:#ffe7a8}
+    .acknowledgement{display:flex;align-items:flex-start;gap:9px;margin-top:12px;color:#cbd5e1;font-size:12px;line-height:1.5;cursor:pointer}
+    .acknowledgement input{margin:2px 0 0;accent-color:var(--green);flex:0 0 auto}
+    .provider{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+    .provider-mark{width:32px;height:32px;border-radius:9px;background:#fff;color:#4285f4;font-size:18px;font-weight:800;display:grid;place-items:center}
+    .fineprint{border-top:1px solid var(--line);margin-top:18px;padding-top:14px}
+    a{color:#93c5fd;text-decoration:none}a:hover{text-decoration:underline}
+    @media(max-width:720px){.language-row{grid-template-columns:minmax(0,1fr) 40px minmax(0,1fr);gap:7px}.editors{grid-template-columns:1fr}textarea{min-height:180px}}
+    @media(max-width:430px){.language-row select{padding:9px;font-size:12px}.swap{width:40px}}
   </style>
 </head>
 <body>
 <main>
   <h1>Text Translator</h1>
-  <p>Choose the language of your original text and the language you want to translate it into.</p>
-  <section class="card">
+  <p>Choose your languages here, then open Google Translate to perform the translation.</p>
+
+  <section class="card" aria-label="Translation workspace">
     <div class="language-row">
-      <div><label for="sourceLang">Translate from</label><select id="sourceLang"></select></div>
+      <div>
+        <label for="sourceLang">Translate from</label>
+        <select id="sourceLang"></select>
+      </div>
       <button id="swapBtn" class="swap" type="button" title="Swap languages" aria-label="Swap languages">⇄</button>
-      <div><label for="targetLang">Translate to</label><select id="targetLang"></select></div>
+      <div>
+        <label for="targetLang">Translate to</label>
+        <select id="targetLang"></select>
+      </div>
     </div>
+
     <div class="editors">
       <div>
-        <div class="editor-head"><label for="sourceText">Original text</label><span id="sourceCount" class="counter">0 characters</span></div>
+        <div class="editor-head">
+          <label for="sourceText">Your text</label>
+          <span id="sourceCount" class="counter">0 characters</span>
+        </div>
         <textarea id="sourceText" placeholder="Type or paste the text you want to translate…" spellcheck="true"></textarea>
       </div>
       <div>
-        <div class="editor-head"><label for="translatedText">Translation</label><span id="targetCount" class="counter">0 characters</span></div>
-        <textarea id="translatedText" placeholder="Your translation will appear here…" readonly></textarea>
+        <div class="editor-head">
+          <label for="translatedText">Translation result</label>
+          <span id="targetCount" class="counter">0 characters</span>
+        </div>
+        <textarea id="translatedText" placeholder="After Google Translate opens, copy its result and paste it here…" spellcheck="true"></textarea>
       </div>
     </div>
-    <div class="actions">
-      <button id="translateBtn" type="button">Translate text</button>
-      <button id="cancelBtn" class="secondary" type="button" disabled>Cancel</button>
-      <button id="copyBtn" class="secondary" type="button" disabled>Copy translation</button>
-      <button id="clearBtn" class="secondary" type="button">Clear</button>
+
+    <div class="notice">
+      <strong>Before you translate:</strong> When you open Google Translate, the text in the left box is sent to Google in the page URL and may appear in your browser history. Google’s Terms and Privacy Policy apply, including its terms for processing content you submit. Do not send passwords, personal identifiers, private conversations, financial details, confidential work, sensitive information, or text you do not have the right to share. Children should use Google Translate with a parent or guardian’s guidance.
     </div>
-    <div id="status" class="status" role="status" aria-live="polite">Ready. Select languages and enter text.</div>
-    <div class="progress"><div id="progressBar"></div></div>
+    <label class="acknowledgement">
+      <input id="acknowledgeDisclosure" type="checkbox">
+      <span>I understand that this text will be sent to Google Translate.</span>
+    </label>
+    <div class="translate-action">
+      <a id="openGoogleBtn" class="primary-link" href="https://translate.google.com/" target="_blank" rel="noopener noreferrer" aria-disabled="true" tabindex="-1">Translate with Google ↗</a>
+    </div>
+    <div id="status" class="status" role="status" aria-live="polite"></div>
+
+    <div class="fineprint">
+      <strong>Translation provided by Google Translate</strong>
+      <p class="hint">Toolbox only prepares the link. You copy the translated text from Google and paste it into the result box; Toolbox does not embed or retrieve Google’s results.</p>
+      <p class="hint">
+        <a href="https://policies.google.com/terms?hl=en-PH" target="_blank" rel="noopener noreferrer">Google Terms of Service</a>
+        ·
+        <a href="https://policies.google.com/privacy?hl=en-PH" target="_blank" rel="noopener noreferrer">Google Privacy Policy</a>
+      </p>
+      <p class="hint">Google Translate is a Google service. Toolbox is an independent project and is not affiliated with or endorsed by Google. Language availability, translation quality, access and limits are controlled by Google and may change.</p>
+    </div>
   </section>
-  <p class="hint">Translation service: MyMemory. Text is sent to the external service for processing. Anonymous use is limited to 5,000 characters per day, and each request is limited to 500 bytes. Translation availability and quality vary by language pair. Avoid entering confidential or sensitive information.</p>
 </main>
 <script>
 (() => {
   'use strict';
+
+  // These are language choices already supported by this Toolbox page.
+  // "Choose on Google Translate" lets users select any additional language there.
   const languages = [
+    ['auto','Detect language'],['manual','Choose on Google Translate…'],
     ['af','Afrikaans'],['sq','Albanian'],['ar','Arabic'],['hy','Armenian'],['az','Azerbaijani'],
     ['bn','Bengali'],['bg','Bulgarian'],['my','Burmese'],['ca','Catalan'],['zh-CN','Chinese (Simplified)'],
     ['zh-TW','Chinese (Traditional)'],['hr','Croatian'],['cs','Czech'],['da','Danish'],['nl','Dutch'],
@@ -69,153 +117,110 @@
     ['ml','Malayalam'],['mr','Marathi'],['mn','Mongolian'],['ne','Nepali'],['no','Norwegian'],
     ['fa','Persian'],['pl','Polish'],['pt','Portuguese'],['pa','Punjabi'],['ro','Romanian'],['ru','Russian'],
     ['sr','Serbian'],['sk','Slovak'],['sl','Slovenian'],['so','Somali'],['es','Spanish'],['sw','Swahili'],
-    ['sv','Swedish'],['tl','Filipino / Tagalog'],['ta','Tamil'],['te','Telugu'],['th','Thai'],['tr','Turkish'],
+    ['sv','Swedish'],['tl','Filipino'],['ta','Tamil'],['te','Telugu'],['th','Thai'],['tr','Turkish'],
     ['uk','Ukrainian'],['ur','Urdu'],['vi','Vietnamese'],['cy','Welsh'],['zu','Zulu']
   ];
+
   const el = {
-    sourceLang:document.getElementById('sourceLang'),targetLang:document.getElementById('targetLang'),
-    source:document.getElementById('sourceText'),translated:document.getElementById('translatedText'),
-    sourceCount:document.getElementById('sourceCount'),targetCount:document.getElementById('targetCount'),
-    translate:document.getElementById('translateBtn'),cancel:document.getElementById('cancelBtn'),
-    copy:document.getElementById('copyBtn'),clear:document.getElementById('clearBtn'),
-    swap:document.getElementById('swapBtn'),status:document.getElementById('status'),
-    progress:document.getElementById('progressBar')
+    sourceLang:document.getElementById('sourceLang'),
+    targetLang:document.getElementById('targetLang'),
+    source:document.getElementById('sourceText'),
+    translated:document.getElementById('translatedText'),
+    sourceCount:document.getElementById('sourceCount'),
+    targetCount:document.getElementById('targetCount'),
+    openGoogle:document.getElementById('openGoogleBtn'),
+    acknowledge:document.getElementById('acknowledgeDisclosure'),
+    swap:document.getElementById('swapBtn'),
+    status:document.getElementById('status')
   };
-  let activeController = null;
+
   function fillLanguages(select, selected) {
     select.replaceChildren();
     languages.forEach(([code,name]) => {
       const option=document.createElement('option');
-      option.value=code; option.textContent=name; option.selected=code===selected;
+      option.value=code;
+      option.textContent=name;
+      option.selected=code===selected;
       select.appendChild(option);
     });
   }
-  fillLanguages(el.sourceLang,'en');
-  fillLanguages(el.targetLang,'tl');
+
+  fillLanguages(el.sourceLang,'auto');
+  fillLanguages(el.targetLang,'en');
+
+  function setStatus(message, isError=false) {
+    el.status.textContent=message;
+    el.status.style.color=isError?'#fda4af':'#6ee7b7';
+  }
 
   function updateCounts() {
     el.sourceCount.textContent=el.source.value.length.toLocaleString()+' characters';
     el.targetCount.textContent=el.translated.value.length.toLocaleString()+' characters';
-    el.copy.disabled=!el.translated.value;
-  }
-  function setStatus(message,error=false) { el.status.textContent=message; el.status.style.color=error?'#fda4af':'#6ee7b7'; }
-  function byteLength(value) { return new TextEncoder().encode(value).length; }
-
-  // MyMemory limits each q value to 500 bytes. Split on word boundaries,
-  // retaining paragraph breaks; split an unusually long token by Unicode code point.
-  function makeChunks(text,maxBytes=450) {
-    const paragraphs=text.replace(/\r\n?/g,'\n').split(/\n+/);
-    const chunks=[];
-    for(const paragraph of paragraphs) {
-      const words=paragraph.trim().split(/\s+/u).filter(Boolean);
-      let current='';
-      for(const word of words) {
-        if(byteLength(word)>maxBytes) {
-          if(current){chunks.push(current);current='';}
-          let piece='';
-          for(const char of Array.from(word)) {
-            if(byteLength(piece+char)>maxBytes && piece){chunks.push(piece);piece='';}
-            piece+=char;
-          }
-          if(piece)chunks.push(piece);
-          continue;
-        }
-        const next=current?current+' '+word:word;
-        if(byteLength(next)>maxBytes && current){chunks.push(current);current=word;}
-        else current=next;
-      }
-      if(current)chunks.push(current);
-      chunks.push(null); // paragraph boundary
-    }
-    while(chunks.length && chunks[chunks.length-1]===null)chunks.pop();
-    return chunks;
+    const canOpen=Boolean(el.source.value.trim()&&el.acknowledge.checked);
+    el.openGoogle.setAttribute('aria-disabled',String(!canOpen));
+    el.openGoogle.tabIndex=canOpen?0:-1;
+    el.swap.disabled=el.sourceLang.value==='auto'||el.sourceLang.value==='manual'||el.targetLang.value==='manual';
   }
 
-  function delay(ms,signal) {
-    return new Promise((resolve,reject)=>{
-      if(signal && signal.aborted){reject(new DOMException('Cancelled','AbortError'));return;}
-      const onAbort=()=>{
-        clearTimeout(timer);
-        reject(new DOMException('Cancelled','AbortError'));
-      };
-      const timer=setTimeout(()=>{
-        if(signal)signal.removeEventListener('abort',onAbort);
-        resolve();
-      },ms);
-      if(signal)signal.addEventListener('abort',onAbort,{once:true});
-    });
+  function buildGoogleTranslateUrl() {
+    const url=new URL('https://translate.google.com/');
+    const source=el.sourceLang.value;
+    const target=el.targetLang.value;
+    if(source!=='auto'&&source!=='manual') url.searchParams.set('sl',source);
+    if(target!=='manual') url.searchParams.set('tl',target);
+    url.searchParams.set('text',el.source.value);
+    url.searchParams.set('op','translate');
+    return url.toString();
   }
 
-  async function requestTranslation(text,source,target,signal) {
-    const params=new URLSearchParams({q:text,langpair:source+'|'+target,mt:'1'});
-    const response=await fetch('https://api.mymemory.translated.net/get?'+params.toString(),{
-      method:'GET',headers:{Accept:'application/json'},signal
-    });
-    if(!response.ok)throw new Error('Translation service returned HTTP '+response.status+'. Please retry later.');
-    const data=await response.json();
-    if(data.quotaFinished)throw new Error('The free daily translation quota has been reached. Try again tomorrow.');
-    if(Number(data.responseStatus)!==200)throw new Error(data.responseDetails||'The translation service could not translate this language pair.');
-    const result=data.responseData&&data.responseData.translatedText;
-    if(!result || /^MYMEMORY WARNING/i.test(result))throw new Error(result||'No translation was returned. Check that this language pair is supported.');
-    return result.replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&#39;/g,"'").replace(/&quot;/g,'"');
-  }
-
-  el.source.addEventListener('input',updateCounts);
+  el.source.addEventListener('input',() => {
+    // A changed source text needs a fresh acknowledgement.
+    el.acknowledge.checked=false;
+    updateCounts();
+  });
   el.translated.addEventListener('input',updateCounts);
-  el.swap.addEventListener('click',()=>{
-    const oldSource=el.sourceLang.value;
-    el.sourceLang.value=el.targetLang.value;
-    el.targetLang.value=oldSource;
-    if(el.translated.value){const old=el.source.value;el.source.value=el.translated.value;el.translated.value=old;updateCounts();}
-  });
-  el.copy.addEventListener('click',async()=>{
-    if(!el.translated.value)return;
-    try{await navigator.clipboard.writeText(el.translated.value);setStatus('Translation copied to clipboard.');}
-    catch(_){el.translated.focus();el.translated.select();setStatus('Clipboard access is unavailable. Select the translation and copy it manually.',true);}
-  });
-  el.clear.addEventListener('click',()=>{
-    if(activeController)activeController.abort();
-    el.source.value='';el.translated.value='';el.progress.style.width='0%';updateCounts();setStatus('Cleared. Ready for new text.');
-  });
-  el.cancel.addEventListener('click',()=>{if(activeController)activeController.abort();});
+  el.sourceLang.addEventListener('change',updateCounts);
+  el.targetLang.addEventListener('change',updateCounts);
+  el.acknowledge.addEventListener('change',updateCounts);
 
-  el.translate.addEventListener('click',async()=>{
-    const source=el.sourceLang.value,target=el.targetLang.value,text=el.source.value.trim();
-    if(!text){setStatus('Enter some text to translate.',true);el.source.focus();return;}
-    if(Array.from(text).length>5000){
-      setStatus('This text is over MyMemory’s 5,000-character anonymous daily allowance. Translate a shorter section or use a translation provider with a higher quota.',true);
+  el.swap.addEventListener('click',() => {
+    if(el.sourceLang.value==='auto'||el.sourceLang.value==='manual'||el.targetLang.value==='manual')return;
+    const source=el.sourceLang.value;
+    el.sourceLang.value=el.targetLang.value;
+    el.targetLang.value=source;
+    const original=el.source.value;
+    el.source.value=el.translated.value;
+    el.translated.value=original;
+    updateCounts();
+    setStatus('Languages and text boxes swapped.');
+  });
+
+  el.openGoogle.addEventListener('click',(event) => {
+    const text=el.source.value.trim();
+    if(!text){
+      event.preventDefault();
+      setStatus('Enter text to translate first.',true);
+      el.source.focus();
       return;
     }
-    if(source===target){el.translated.value=el.source.value;updateCounts();setStatus('Source and target languages are the same; original text copied.');return;}
-    if(activeController)return;
-    const chunks=makeChunks(text);
-    if(!chunks.length){setStatus('There is no translatable text.',true);return;}
-    activeController=new AbortController();
-    const signal=activeController.signal;
-    el.translate.disabled=true;el.cancel.disabled=false;el.copy.disabled=true;
-    el.translated.value='';updateCounts();el.progress.style.width='0%';
-    const output=[];let done=0,total=chunks.filter(item=>item!==null).length;
-    try{
-      for(const chunk of chunks){
-        if(signal.aborted)throw new DOMException('Cancelled','AbortError');
-        if(chunk===null){output.push('\n');continue;}
-        const translated=await requestTranslation(chunk,source,target,signal);
-        output.push(translated);done++;
-        el.progress.style.width=Math.round(done/total*100)+'%';
-        el.translated.value=output.join(' ').replace(/ *\n */g,'\n');
-        updateCounts();
-        setStatus('Translating segment '+done+' of '+total+'…');
-        if(done<total)await delay(350,signal);
-      }
-      el.translated.value=output.join(' ').replace(/ *\n */g,'\n').trim();
-      updateCounts();setStatus('Translation complete. Review the result for names, context and meaning.');
-    }catch(error){
-      if(error.name==='AbortError'){setStatus('Translation cancelled.',true);}
-      else{setStatus(error.message||'Translation failed.',true);}
-    }finally{
-      activeController=null;el.translate.disabled=false;el.cancel.disabled=true;updateCounts();
+    if(!el.acknowledge.checked){
+      event.preventDefault();
+      setStatus('Please acknowledge the notice before sending text to Google.',true);
+      el.acknowledge.focus();
+      return;
     }
+    if(el.sourceLang.value!=='auto'&&el.sourceLang.value!=='manual'&&el.sourceLang.value===el.targetLang.value){
+      event.preventDefault();
+      setStatus('Choose two different languages, or choose Detect language.',true);
+      return;
+    }
+    // Set the destination only after the user clicks the external link.
+    // The browser performs a normal navigation to Google's public website.
+    // No API request, iframe, scraping, or automated interaction is performed.
+    el.openGoogle.href=buildGoogleTranslateUrl();
+    setStatus('Google Translate is opening in a new tab. Copy its result and paste it into the Translation result box.');
   });
+
   updateCounts();
 })();
 </script>
