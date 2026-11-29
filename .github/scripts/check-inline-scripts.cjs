@@ -28,6 +28,12 @@ for (const relativePath of htmlFiles) {
     if (!html.includes('id="acknowledgeDisclosure"') || !html.includes('type="checkbox"')) {
       throw new Error('Translator must keep a checkbox acknowledgement before external navigation.');
     }
+    if (html.split('<textarea').length - 1 !== 1 || html.includes('translatedText') || html.includes('targetCount')) {
+      throw new Error('Translator must use only one source text field; Google Translate displays the output.');
+    }
+    if (['copySourceBtn', 'copyResultBtn', 'clearBtn'].some((id) => html.includes(id))) {
+      throw new Error('Translator must not add redundant copy or clear action buttons.');
+    }
     if (/id=["'](?:copySourceBtn|copyResultBtn|clearBtn)["']/.test(html)) {
       throw new Error('Translator must not add redundant copy or clear action buttons.');
     }
