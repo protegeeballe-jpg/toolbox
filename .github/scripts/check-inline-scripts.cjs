@@ -18,6 +18,21 @@ for (const relativePath of htmlFiles) {
   const html = fs.readFileSync(fullPath, 'utf8');
   const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)];
 
+  if (relativePath === path.join('tools', 'translator.html')) {
+    if (!html.includes('https://translate.google.com/')) {
+      throw new Error('Translator must link to the official Google Translate website.');
+    }
+    if (!html.includes('rel="noopener noreferrer"') || !html.includes('target="_blank"')) {
+      throw new Error('Translator external navigation must use a new tab with noopener noreferrer.');
+    }
+    if (/api\\.mymemory\\.translated\\.net|translate\\.googleapis\\.com/i.test(html)) {
+      throw new Error('Translator must not use an unofficial translation endpoint or Google API.');
+    }
+    if (/<iframe[^>]+(?:translate\\.google\\.com|google\.com\/translate)/i.test(html)) {
+      throw new Error('Do not embed Google Translate in an iframe.');
+    }
+  }
+
   for (let index = 0; index < scripts.length; index += 1) {
     const source = scripts[index][1].trim();
     if (!source) continue; // External script tags have no inline source.
