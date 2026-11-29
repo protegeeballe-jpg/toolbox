@@ -23,6 +23,9 @@
     .editor-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
     .editor-head label{margin:0}.counter{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
     .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+    .primary-link{display:inline-flex;align-items:center;justify-content:center;border-radius:10px;background:var(--green);color:#06251b;font-weight:750;padding:11px 16px;text-decoration:none}
+    .primary-link:hover{text-decoration:none;filter:brightness(1.08)}
+    .primary-link[aria-disabled="true"]{opacity:.45;pointer-events:none}
     .status{min-height:22px;margin-top:14px;color:#6ee7b7;font-size:13px}
     .hint{font-size:12px;color:var(--muted)}
     .notice{border:1px solid #71551e;background:#2b210d;border-radius:12px;padding:13px 14px;margin-top:16px;color:#f5d58b;font-size:12px;line-height:1.55}
@@ -70,7 +73,7 @@
     </div>
 
     <div class="actions">
-      <button id="openGoogleBtn" type="button">Open Google Translate ↗</button>
+      <a id="openGoogleBtn" class="primary-link" href="https://translate.google.com/" target="_blank" rel="noopener noreferrer">Open Google Translate ↗</a>
       <button id="copySourceBtn" class="secondary" type="button">Copy original text</button>
       <button id="copyResultBtn" class="secondary" type="button" disabled>Copy translation</button>
       <button id="clearBtn" class="secondary" type="button">Clear</button>
@@ -83,7 +86,7 @@
 
     <div class="fineprint">
       <div class="provider">
-        <div class="provider-mark" aria-hidden="true">G</div>
+        <div class="provider-mark" aria-hidden="true">↗</div>
         <div>
           <strong>Translation is provided by Google Translate</strong>
           <div class="hint">Toolbox only prepares and opens the translation link. It does not operate, copy, embed, or retrieve content from Google Translate.</div>
@@ -161,7 +164,7 @@
     el.targetCount.textContent=el.translated.value.length.toLocaleString()+' characters';
     el.copySource.disabled=!el.source.value;
     el.copyResult.disabled=!el.translated.value;
-    el.openGoogle.disabled=!el.source.value.trim();
+    el.openGoogle.setAttribute('aria-disabled',String(!el.source.value.trim()));
     el.swap.disabled=el.sourceLang.value==='auto'||el.sourceLang.value==='manual'||el.targetLang.value==='manual';
   }
 
@@ -176,13 +179,12 @@
     return url.toString();
   }
 
-  async function copyText(value, label) {
+  async function copyText(value, label, area) {
     if(!value)return;
     try {
       await navigator.clipboard.writeText(value);
       setStatus(label+' copied to clipboard.');
     } catch (_) {
-      const area=value===el.source.value?el.source:el.translated;
       area.focus();
       area.select();
       setStatus('Clipboard access is unavailable. The text is selected so you can copy it manually.',true);
@@ -206,26 +208,28 @@
     setStatus('Languages and text boxes swapped.');
   });
 
-  el.openGoogle.addEventListener('click',() => {
+  el.openGoogle.addEventListener('click',(event) => {
     const text=el.source.value.trim();
-    if(!text){setStatus('Enter text to translate first.',true);el.source.focus();return;}
+    if(!text){
+      event.preventDefault();
+      setStatus('Enter text to translate first.',true);
+      el.source.focus();
+      return;
+    }
     if(el.sourceLang.value!=='auto'&&el.sourceLang.value!=='manual'&&el.sourceLang.value===el.targetLang.value){
+      event.preventDefault();
       setStatus('Choose two different languages, or choose Detect language.',true);
       return;
     }
-    // This is a user-initiated navigation to Google's public website.
+    // Set the destination only after the user clicks the external link.
+    // The browser performs a normal navigation to Google's public website.
     // No API request, iframe, scraping, or automated interaction is performed.
-    const externalUrl=buildGoogleTranslateUrl();
-    const opened=window.open(externalUrl,'_blank','noopener,noreferrer');
-    if(opened===null) {
-      setStatus('Your browser blocked the new tab. Allow pop-ups for this page or use the Google Translate link below.',true);
-      return;
-    }
-    setStatus('Google Translate opened in a new tab. Copy its result and paste it into the Translation result box.');
+    el.openGoogle.href=buildGoogleTranslateUrl();
+    setStatus('Google Translate is opening in a new tab. Copy its result and paste it into the Translation result box.');
   });
 
-  el.copySource.addEventListener('click',() => copyText(el.source.value,'Original text'));
-  el.copyResult.addEventListener('click',() => copyText(el.translated.value,'Translation'));
+  el.copySource.addEventListener('click',() => copyText(el.source.value,'Original text',el.source));
+  el.copyResult.addEventListener('click',() => copyText(el.translated.value,'Translation',el.translated));
   el.clear.addEventListener('click',() => {
     el.source.value='';
     el.translated.value='';
