@@ -711,12 +711,11 @@ Keep yt-dlp current (YouTube changes often):
       });
     }
 
-    // Fetch public YouTube metadata via oEmbed with AbortController timeout
-    let activeFetchController = null;
+    // Use one yt-dlp metadata lookup through the local server. The server caches
+    // this result briefly, so the following conversion can skip a second probe.
     async function inspectYouTubeUrl(customDuration = null) {
       const raw = el.urlInput.value.trim();
       el.clearUrlBtn.classList.toggle('hidden', raw.length === 0);
-
       const id = extractYouTubeId(raw);
       if (!id) {
         el.urlStatusPill.textContent = 'Invalid URL';
@@ -725,56 +724,21 @@ Keep yt-dlp current (YouTube changes often):
         return;
       }
 
-      // Reset any previously loaded local file so YouTube source takes focus
       state.localAudioBuffer = null;
       state.localFileName = null;
       state.videoId = id;
       state.url = `https://www.youtube.com/watch?v=${id}`;
       state.thumbnail = `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
+      state.title = `YouTube Video [${id}]`;
+      state.channel = 'YouTube Media';
 
       el.videoIdDisplay.textContent = id;
       el.videoThumbnail.src = state.thumbnail;
-      el.urlStatusPill.textContent = 'Fetching oEmbed...';
+      el.videoTitleDisplay.textContent = state.title;
+      el.videoChannelDisplay.textContent = 'Checking video availability and duration…';
+      el.urlStatusPill.textContent = 'Checking video…';
       el.urlStatusPill.className = 'font-mono text-[11px] px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30';
-
-      if (customDuration !== null) {
-        state.durationSec = customDuration;
-      }
-
-      if (activeFetchController) activeFetchController.abort();
-      activeFetchController = new AbortController();
-      const timeoutId = setTimeout(() => activeFetchController.abort(), 5000);
-
-      try {
-        const oembedEndpoint = `https://www.youtube.com/oembed?url=${encodeURIComponent(state.url)}&format=json`;
-        const response = await fetch(oembedEndpoint, { signal: activeFetchController.signal });
-        clearTimeout(timeoutId);
-
-        if (!response.ok) throw new Error('Video unavailable or private');
-        const data = await response.json();
-
-        state.title = data.title || `YouTube Audio (${id})`;
-        state.channel = data.author_name || 'YouTube Creator';
-
-        el.videoTitleDisplay.textContent = state.title;
-        el.videoChannelDisplay.textContent = `Channel: ${state.channel} • oEmbed Verified`;
-        el.id3Title.value = state.title;
-        el.id3Artist.value = state.channel;
-
-        el.urlStatusPill.textContent = 'Stream Verified';
-        el.urlStatusPill.className = 'font-mono text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
-        showToast('Metadata Loaded', `"${state.title.slice(0, 42)}" ready.`);
-      } catch (err) {
-        clearTimeout(timeoutId);
-        state.title = `YouTube Stream [${id}]`;
-        state.channel = 'YouTube Media';
-        el.videoTitleDisplay.textContent = state.title;
-        el.videoChannelDisplay.textContent = 'Offline / Restricted oEmbed • ID Parsed';
-        el.id3Title.value = state.title;
-        el.id3Artist.value = state.channel;
-        el.urlStatusPill.textContent = 'ID Parsed';
-        el.urlStatusPill.className = 'font-mono text-[11px] px-2.5 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30';
-      }
+      if (customDuration !== null) state.durationSec = customDuration;
 
       await applyServerInfo();
       syncUI();
@@ -1029,7 +993,7 @@ throw new Error('No local audio loaded.');
       };
 
       try {
-        updateStepVisual(10, 'Preparing stereo PCM audio buffer...', 1);
+        updateStepVisual(10, state.localAudioBuffer ? 'Preparing local audio…' : 'Connecting to YouTube and preparing audio…', 1);
         await new Promise((r) => setTimeout(r, 120));
         if (state.cancelRequested) throw new Error('CANCELLED');
 
@@ -1046,13 +1010,13 @@ throw new Error('No local audio loaded.');
           meta,
           seedText: state.videoId,
           onProgress: (encPct) => {
-            updateStepVisual(encPct, `Encoding LAME MP3 (${state.bitrate} kbps @ ${state.sampleRate / 1000}kHz)...`, 2);
+            updateStepVisual(encPct, state.localAudioBuffer ? `Encoding local MP3 (${state.bitrate} kbps)…` : `Downloading and encoding MP3 (${state.bitrate} kbps)…`, 2);
           }
         });
 
         updateStepVisual(96, 'Injecting ID3v2.4 metadata frames...', 3);
         await new Promise((r) => setTimeout(r, 100));
-        updateStepVisual(100, 'MP3 binary packaged & verified.', 4);
+        updateStepVisual(100, 'MP3 output ready.', 4);
 
         if (state.lastBlobUrl) URL.revokeObjectURL(state.lastBlobUrl);
         state.lastBlobUrl = URL.createObjectURL(blob);

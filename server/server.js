@@ -13,6 +13,10 @@ const PORT = Number(process.env.PORT) || 3000;
 const HOST = '127.0.0.1';                 // local machine only
 const MAX_SECONDS = 4200;                 // strict 70:00 cap
 const MAX_JOBS = 2;
+const PROBE_CACHE_TTL_MS = 5 * 60 * 1000;
+const MAX_PROBE_CACHE_ENTRIES = 64;
+const probeCache = new Map();
+const pendingProbes = new Map();
 const BITRATES = [128, 192, 256, 320];
 const RATES = [44100, 48000];
 const YT_HOSTS = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtu.be']);
@@ -66,13 +70,40 @@ function run(cmd, args, timeout = 60000) {
   });
 }
 
-// Ask yt-dlp about the video first, so the 70:00 cap is enforced before any download starts
+// Verify duration before downloading. Reuse a fresh lookup from /api/info
+// during the user's immediately following conversion, and collapse simultaneous probes.
 async function probe(url) {
-  const out = await run('yt-dlp', ['--dump-single-json', '--skip-download', '--no-playlist', '--no-warnings', '--', url]);
-  const m = JSON.parse(out);
-  if (m.is_live || m.live_status === 'is_live') throw Object.assign(new Error('Live streams cannot be converted.'), { status: 422 });
-  if (typeof m.duration !== 'number' || m.duration <= 0) throw Object.assign(new Error('Could not read the video duration.'), { status: 422 });
-  return { id: m.id, title: m.title || m.id, uploader: m.uploader || m.channel || '', duration: m.duration, thumbnail: m.thumbnail || '' };
+  const now = Date.now();
+  const cached = probeCache.get(url);
+  if (cached && cached.expiresAt > now) return cached.meta;
+  if (cached) probeCache.delete(url);
+
+  if (pendingProbes.has(url)) return pendingProbes.get(url);
+
+  const task = (async () => {
+    const out = await run('yt-dlp', [
+      '--dump-single-json', '--skip-download', '--no-playlist', '--no-warnings',
+      '--socket-timeout', '20', '--retries', '2', '--extractor-retries', '2', '--', url
+    ], 90000);
+    const m = JSON.parse(out);
+    if (m.is_live || m.live_status === 'is_live') throw Object.assign(new Error('Live streams cannot be converted.'), { status: 422 });
+    if (typeof m.duration !== 'number' || m.duration <= 0) throw Object.assign(new Error('Could not read the video duration.'), { status: 422 });
+    const meta = { id: m.id, title: m.title || m.id, uploader: m.uploader || m.channel || '', duration: m.duration, thumbnail: m.thumbnail || '' };
+
+    probeCache.set(url, { meta, expiresAt: Date.now() + PROBE_CACHE_TTL_MS });
+    if (probeCache.size > MAX_PROBE_CACHE_ENTRIES) {
+      const oldestKey = probeCache.keys().next().value;
+      if (oldestKey) probeCache.delete(oldestKey);
+    }
+    return meta;
+  })();
+
+  pendingProbes.set(url, task);
+  try {
+    return await task;
+  } finally {
+    pendingProbes.delete(url);
+  }
 }
 
 async function handleInfo(res, params) {
@@ -101,10 +132,15 @@ async function handleConvert(req, res, params) {
   if (meta.duration > MAX_SECONDS) { freeSlot(); return json(res, 422, { error: `Video is ${Math.round(meta.duration)}s long; the limit is ${MAX_SECONDS}s (70:00).` }); }
 
   const tag = (k, v) => ['-metadata', `${k}=${clean(v)}`];
-  const yt = spawn('yt-dlp', ['-f', 'bestaudio/best', '--no-playlist', '--no-warnings', '--no-progress', '-o', '-', '--', url], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const yt = spawn('yt-dlp', [
+    '-f', 'bestaudio/best', '--no-playlist', '--no-warnings', '--no-progress',
+    '--socket-timeout', '20', '--retries', '3', '--extractor-retries', '3',
+    '--fragment-retries', '5', '--concurrent-fragments', '4',
+    '-o', '-', '--', url
+  ], { stdio: ['ignore', 'pipe', 'pipe'] });
   const ff = spawn('ffmpeg', [
     '-hide_banner', '-loglevel', 'error', '-i', 'pipe:0', '-map', '0:a:0', '-map_metadata', '-1',
-    '-codec:a', 'libmp3lame', '-b:a', `${bitrate}k`, '-ar', String(rate),
+    '-vn', '-sn', '-dn', '-threads', '0', '-codec:a', 'libmp3lame', '-b:a', `${bitrate}k`, '-ar', String(rate),
     '-id3v2_version', '3', '-write_xing', '0',
     ...tag('title', params.get('title') || meta.title), ...tag('artist', params.get('artist') || meta.uploader),
     ...tag('album', params.get('album') || 'StudioNine MP3'), ...tag('genre', params.get('genre') || 'Audio'),

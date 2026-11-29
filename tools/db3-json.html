@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bible DB3 to JSON · Toolbox</title>
+  <style>
+    :root{color-scheme:dark;--bg:#0b0f19;--panel:#111827;--line:#26334a;--text:#e5edf8;--muted:#97a6bc;--green:#10b981}
+    *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.55 Inter,system-ui,sans-serif}
+    main{max-width:900px;margin:0 auto;padding:clamp(18px,4vw,38px)}h1{font-size:clamp(22px,3vw,30px);margin:0 0 8px;letter-spacing:-.03em}
+    p{color:var(--muted)}.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px;margin-top:18px}
+    label{display:block;font-size:12px;font-weight:650;margin:0 0 8px;color:#cbd5e1}
+    input[type=file],input[type=text]{width:100%;background:#0b1220;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:12px}
+    button{border:0;border-radius:10px;background:var(--green);color:#06251b;font-weight:750;padding:11px 16px;cursor:pointer}
+    button:disabled{opacity:.45;cursor:not-allowed}.secondary{background:#1e293b;color:var(--text);border:1px solid var(--line)}
+    .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:15px}.status{margin-top:14px;min-height:22px;color:#6ee7b7;font-size:13px}
+    .hint{font-size:12px;color:var(--muted)}pre{white-space:pre-wrap;overflow:auto;max-height:360px;background:#080d16;border:1px solid var(--line);padding:14px;border-radius:12px;color:#cbd5e1;font:12px/1.5 ui-monospace,monospace}
+    .progress{height:6px;border-radius:9px;background:#202c40;overflow:hidden;margin-top:12px}.progress>div{height:100%;width:0;background:var(--green);transition:width .2s}
+  </style>
+</head>
+<body>
+<main>
+  <h1>Bible DB3 → JSON</h1>
+  <p>Convert a Bible SQLite <code>.db3</code> or <code>.sqlite</code> database into a JSON list of book, chapter, verse and text records.</p>
+  <section class="card">
+    <label for="dbFile">SQLite Bible database</label>
+    <input id="dbFile" type="file" accept=".db3,.sqlite,.sqlite3,.db">
+    <p class="hint">Uses the database structure in your supplied converter: <code>bcv</code>, <code>book</code> and <code>content</code>. The SQL.js engine is fetched from cdnjs the first time this tool is used, so an internet connection is required for that initial load.</p>
+    <label for="outputName" style="margin-top:16px">Output file name</label>
+    <input id="outputName" type="text" value="tagalog.json" maxlength="80" spellcheck="false">
+    <div class="actions">
+      <button id="convertBtn" disabled>Convert to JSON</button>
+      <button id="downloadBtn" class="secondary" disabled>Download JSON</button>
+    </div>
+    <div id="status" class="status" role="status" aria-live="polite">Choose a Bible database to begin.</div>
+    <div class="progress"><div id="progressBar"></div></div>
+  </section>
+  <section class="card">
+    <label>Conversion preview</label>
+    <p id="summary" class="hint">No database has been converted yet.</p>
+    <pre id="preview">The first few converted verses will appear here.</pre>
+    <details style="margin-top:12px"><summary class="hint">Technical details</summary><pre id="debug">Waiting for input.</pre></details>
+  </section>
+</main>
+<script>
+(() => {
+  'use strict';
+  const CDN = 'https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.8.0/';
+  const el = {
+    file: document.getElementById('dbFile'), name: document.getElementById('outputName'),
+    convert: document.getElementById('convertBtn'), download: document.getElementById('downloadBtn'),
+    status: document.getElementById('status'), progress: document.getElementById('progressBar'),
+    summary: document.getElementById('summary'), preview: document.getElementById('preview'),
+    debug: document.getElementById('debug')
+  };
+  let selectedFile = null, sqlPromise = null, convertedJson = '', outputUrl = '';
+
+  function setStatus(message, isError = false) {
+    el.status.textContent = message;
+    el.status.style.color = isError ? '#fda4af' : '#6ee7b7';
+  }
+  function safeOutputName(value) {
+    const clean = String(value || '').trim().replace(/[^a-zA-Z0-9._-]+/g, '-').replace(/^\.+/, '').slice(0, 80);
+    return (clean || 'tagalog.json').toLowerCase().endsWith('.json') ? (clean || 'tagalog.json') : (clean || 'tagalog') + '.json';
+  }
+  function loadSqlJs() {
+    if (window.initSqlJs) return Promise.resolve(window.initSqlJs);
+    if (sqlPromise) return sqlPromise;
+    sqlPromise = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = CDN + 'sql-wasm.js';
+      script.async = true;
+      script.onload = () => window.initSqlJs ? resolve(window.initSqlJs) : reject(new Error('SQL.js loaded without its initializer.'));
+      script.onerror = () => reject(new Error('Could not load SQL.js. Connect to the internet and retry.'));
+      document.head.appendChild(script);
+    }).catch(error => { sqlPromise = null; throw error; });
+    return sqlPromise;
+  }
+
+  el.file.addEventListener('change', () => {
+    selectedFile = el.file.files && el.file.files[0] || null;
+    el.convert.disabled = !selectedFile;
+    el.download.disabled = !convertedJson;
+    setStatus(selectedFile ? selectedFile.name + ' is ready to convert.' : 'Choose a Bible database to begin.');
+    el.progress.style.width = '0%';
+  });
+
+  el.convert.addEventListener('click', async () => {
+    if (!selectedFile || el.convert.disabled) return;
+    el.convert.disabled = true;
+    el.download.disabled = true;
+    convertedJson = '';
+    el.progress.style.width = '4%';
+    setStatus('Loading the SQLite conversion engine…');
+    el.debug.textContent = '';
+    let db = null;
+    try {
+      const initSqlJs = await loadSqlJs();
+      el.progress.style.width = '20%';
+      setStatus('Reading database file…');
+      const buffer = await selectedFile.arrayBuffer();
+      if (!buffer.byteLength) throw new Error('The selected database file is empty.');
+      const SQL = await initSqlJs({ locateFile: file => CDN + file });
+      db = new SQL.Database(new Uint8Array(buffer));
+      el.progress.style.width = '55%';
+      setStatus('Checking the Bible database tables…');
+
+      const tables = db.exec("SELECT name FROM sqlite_master WHERE type='table'");
+      const tableNames = tables.length ? tables[0].values.map(row => String(row[0]).toLowerCase()) : [];
+      const required = ['bcv', 'book', 'content'];
+      const missing = required.filter(name => !tableNames.includes(name));
+      if (missing.length) throw new Error('This database is missing the required table(s): ' + missing.join(', ') + '. Found: ' + (tableNames.join(', ') || 'none') + '.');
+
+      const query = `
+        SELECT
+          b.name AS book_name,
+          bc.chapter AS chapter,
+          bc.verse AS verse,
+          c.text AS text
+        FROM bcv bc
+        JOIN book b ON bc.book = b.id
+        JOIN content c ON c.rowid = bc.content
+        ORDER BY bc.book, bc.chapter, bc.verse;
+      `;
+      el.debug.textContent = 'SQL query:\n' + query;
+      const results = db.exec(query);
+      if (!results.length || !results[0].values.length) throw new Error('The Bible query returned no verses. Check that this is the expected DB3 schema.');
+      const columns = results[0].columns;
+      const index = Object.fromEntries(columns.map((column, i) => [column, i]));
+      const rows = results[0].values;
+      const cleanData = rows.map(row => ({
+        book: row[index.book_name] == null ? '' : String(row[index.book_name]),
+        chapter: row[index.chapter],
+        verse: row[index.verse],
+        text: row[index.text] == null ? '' : String(row[index.text]).trim()
+      }));
+      convertedJson = JSON.stringify(cleanData, null, 2);
+      el.progress.style.width = '100%';
+      el.summary.textContent = 'Successfully converted ' + cleanData.length.toLocaleString() + ' verses from ' + selectedFile.name + '.';
+      el.preview.textContent = JSON.stringify(cleanData.slice(0, 5), null, 2);
+      setStatus('Conversion complete. Your JSON file is ready to download.');
+      el.download.disabled = false;
+      el.debug.textContent += '\n\nRows exported: ' + cleanData.length.toLocaleString() + '\nOutput format: [{ book, chapter, verse, text }]';
+    } catch (error) {
+      console.error(error);
+      el.progress.style.width = '0%';
+      setStatus(error.message || 'Conversion failed.', true);
+      el.summary.textContent = 'No JSON file was produced.';
+      el.preview.textContent = 'Correct the issue above and try again.';
+      el.debug.textContent += '\n\nERROR: ' + (error.stack || error.message || String(error));
+    } finally {
+      if (db) { try { db.close(); } catch (_) {} }
+      el.convert.disabled = !selectedFile;
+    }
+  });
+
+  el.download.addEventListener('click', () => {
+    if (!convertedJson) return;
+    if (outputUrl) URL.revokeObjectURL(outputUrl);
+    outputUrl = URL.createObjectURL(new Blob([convertedJson], { type: 'application/json;charset=utf-8' }));
+    const a = document.createElement('a');
+    a.href = outputUrl;
+    a.download = safeOutputName(el.name.value);
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  });
+  window.addEventListener('pagehide', () => { if (outputUrl) URL.revokeObjectURL(outputUrl); });
+})();
+</script>
+</body>
+</html>
