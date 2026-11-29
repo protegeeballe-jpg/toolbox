@@ -19,9 +19,9 @@ for (const relativePath of htmlFiles) {
   const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)];
 
   if (relativePath === path.join('tools', 'youtube-mp3.html')) {
-    if ((html.match(/<input\\b/gi) || []).length !== 1 ||
-        (html.match(/<button\\b/gi) || []).length !== 1 ||
-        /<textarea\\b|<select\\b|lamejs|history|metadata workstation/i.test(html)) {
+    if ((html.match(/<input\b/gi) || []).length !== 1 ||
+        (html.match(/<button\b/gi) || []).length !== 1 ||
+        /<textarea\b|<select\b|lamejs|history|metadata workstation/i.test(html)) {
       throw new Error('YouTube MP3 must keep its single URL field and single Convert button interface.');
     }
     if (!html.includes('/api/convert?') || !html.includes('new AbortController()') ||
