@@ -1,0 +1,2009 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Whisper Studio Local — Offline 2-Hour AI Voice Transcriber</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        obsidian: '#0B0F19',
+                        slatepanel: '#111827',
+                        cardbg: '#161F32',
+                        borderline: '#232F46',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Custom Studio Scrollbars */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0B0F19;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #27344d;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #3b4e73;
+        }
+
+        /* Studio Glassmorphism */
+        .studio-glass {
+            background: rgba(17, 24, 39, 0.85);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        /* Custom Audio Range Slider */
+        input[type="range"].studio-slider {
+            -webkit-appearance: none;
+            appearance: none;
+            background: transparent;
+            cursor: pointer;
+        }
+        input[type="range"].studio-slider::-webkit-slider-runnable-track {
+            height: 6px;
+            border-radius: 999px;
+            background: #1e293b;
+        }
+        input[type="range"].studio-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background: #10b981;
+            margin-top: -4px;
+            box-shadow: 0 0 10px rgba(16, 185, 129, 0.65);
+            transition: transform 0.15s ease;
+        }
+        input[type="range"].studio-slider::-webkit-slider-thumb:hover {
+            transform: scale(1.2);
+        }
+
+        /* Active Transcript Segment Highlight */
+        .segment-active {
+            border-left: 3px solid #10b981 !important;
+            background: rgba(16, 185, 129, 0.08) !important;
+        }
+
+        /* Pulse dot animation */
+        @keyframes pulseRing {
+            0% { transform: scale(0.85); opacity: 0.85; }
+            70% { transform: scale(1.6); opacity: 0; }
+            100% { transform: scale(1.6); opacity: 0; }
+        }
+        .pulse-dot::before {
+            content: '';
+            position: absolute;
+            inset: -3px;
+            border-radius: 50%;
+            background-color: inherit;
+            animation: pulseRing 1.6s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+        }
+    </style>
+</head>
+<body class="bg-obsidian text-slate-200 font-sans antialiased min-h-screen flex flex-col selection:bg-emerald-500/30 selection:text-emerald-200">
+
+    <!-- Toast Notification Container (Replaces alert/confirm) -->
+    <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2.5 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+    <!-- Top Navigation Bar -->
+    <header class="sticky top-0 z-30 border-b border-borderline bg-obsidian/92 backdrop-blur-md">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+            <!-- Brand -->
+            <div class="flex items-center gap-3 min-w-0">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-emerald-500/20 shrink-0">
+                    <i class="fa-solid fa-microphone-lines text-white text-base"></i>
+                </div>
+                <div class="min-w-0">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <h1 class="font-bold text-base sm:text-lg tracking-tight text-white truncate">Whisper Studio <span class="text-emerald-400 font-medium">Local</span></h1>
+                        <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-mono font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/25">
+                            100% OFFLINE &bull; ZERO API KEYS
+                        </span>
+                    </div>
+                    <p class="text-[11px] text-slate-400 hidden sm:block truncate">In-Browser Transformers.js v3 &bull; 16kHz Mono PCM 2-Hour Chunk Pipeline</p>
+                </div>
+            </div>
+
+            <!-- Right Hardware & Demo Badges -->
+            <div class="flex items-center gap-2.5 shrink-0">
+                <!-- Hardware Acceleration Pill -->
+                <div id="hardwareBadge" class="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-mono bg-slatepanel border border-borderline text-slate-300" title="Detected Browser Compute Backend">
+                    <i class="fa-solid fa-microchip text-indigo-400"></i>
+                    <span id="hardwareBadgeText">Probing GPU...</span>
+                </div>
+
+                <button id="demoModeBtn" onclick="runDemoSimulation()" class="px-3 py-2 rounded-xl text-xs font-medium bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 border border-indigo-500/30 transition flex items-center gap-2">
+                    <i class="fa-solid fa-wand-magic-sparkles"></i>
+                    <span>Load 2-Hr Sample Demo</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Local AI Model Engine Control Bar -->
+    <section class="border-b border-borderline bg-slatepanel/95">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 py-4">
+            <div class="grid grid-cols-1 md:grid-cols-12 gap-3.5 items-end">
+
+                <!-- Local Model Tier Selector -->
+                <div class="md:col-span-4">
+                    <div class="flex items-center justify-between mb-1.5">
+                        <label for="modelSelect" class="text-xs font-medium text-slate-300 flex items-center gap-1.5">
+                            <i class="fa-solid fa-brain text-emerald-400 text-[11px]"></i> Local Whisper Model
+                        </label>
+                        <span id="cacheStatusBadge" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700">
+                            Not Loaded
+                        </span>
+                    </div>
+                    <select id="modelSelect" class="w-full bg-obsidian border border-borderline focus:border-emerald-500 rounded-xl px-3 py-2.5 text-xs text-white focus:outline-none transition">
+                        <option value="onnx-community/whisper-large-v3-turbo" selected>whisper-large-v3-turbo (High-Precision ~650MB)</option>
+                        <option value="onnx-community/whisper-small">whisper-small (Lightweight Fast ~240MB)</option>
+                    </select>
+                </div>
+
+                <!-- Language Auto-Detect / Hint -->
+                <div class="md:col-span-3">
+                    <label for="languageSelect" class="block text-xs font-medium text-slate-300 mb-1.5">
+                        <i class="fa-solid fa-language text-indigo-400 text-[11px] mr-1"></i> Spoken Language (99 Supported)
+                    </label>
+                    <select id="languageSelect" class="w-full bg-obsidian border border-borderline focus:border-emerald-500 rounded-xl px-3 py-2.5 text-xs text-white focus:outline-none transition">
+                        <option value="auto" selected>Auto-Detect — whole file (Recommended)</option>
+                        <option value="auto-chunk">Auto-Detect — every chunk (mixed languages)</option>
+                        <option value="english">English</option>
+                        <option value="tagalog">Tagalog / Filipino</option>
+                        <option value="spanish">Spanish</option>
+                        <option value="chinese">Mandarin / Chinese</option>
+                        <option value="japanese">Japanese</option>
+                        <option value="korean">Korean</option>
+                        <option value="french">French</option>
+                        <option value="german">German</option>
+                        <option value="arabic">Arabic</option>
+                        <option value="hindi">Hindi</option>
+                        <option value="portuguese">Portuguese</option>
+                        <option value="indonesian">Indonesian</option>
+                        <option value="vietnamese">Vietnamese</option>
+                    </select>
+                </div>
+
+                <!-- Task Mode -->
+                <div class="md:col-span-2">
+                    <label for="taskSelect" class="block text-xs font-medium text-slate-300 mb-1.5">
+                        <i class="fa-solid fa-sliders text-indigo-400 text-[11px] mr-1"></i> Task
+                    </label>
+                    <select id="taskSelect" class="w-full bg-obsidian border border-borderline focus:border-emerald-500 rounded-xl px-3 py-2.5 text-xs text-white focus:outline-none transition">
+                        <option value="transcribe" selected>Transcribe (Original)</option>
+                        <option value="translate">Translate to English</option>
+                    </select>
+                </div>
+
+                <!-- Download / Load Model Button -->
+                <div class="md:col-span-3 flex items-center gap-2">
+                    <button id="loadModelBtn" onclick="initLocalWhisperModel()" class="w-full py-2.5 px-4 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-400 text-white shadow-lg shadow-emerald-600/20 transition flex items-center justify-center gap-2">
+                        <i id="loadModelIcon" class="fa-solid fa-download"></i>
+                        <span id="loadModelBtnText">Download / Load Model</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Multi-File Model Download Progress Drawer -->
+            <div id="modelDownloadDrawer" class="hidden mt-3.5 pt-3.5 border-t border-borderline/70 space-y-2">
+                <div class="flex items-center justify-between text-[11px]">
+                    <span id="modelDownloadStatus" class="text-slate-300 font-medium flex items-center gap-2">
+                        <i class="fa-solid fa-circle-notch fa-spin text-emerald-400"></i>
+                        <span>Initializing Hugging Face ONNX weights...</span>
+                    </span>
+                    <span id="modelDownloadBytes" class="font-mono text-emerald-400">0 MB / -- MB</span>
+                </div>
+                <div class="w-full h-2 bg-obsidian rounded-full overflow-hidden border border-borderline">
+                    <div id="modelDownloadBar" class="h-full bg-gradient-to-r from-emerald-500 to-indigo-500 transition-all duration-200 rounded-full" style="width: 0%"></div>
+                </div>
+                <div id="modelFileBadges" class="flex flex-wrap gap-1.5 pt-0.5"></div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Main Studio Workspace -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+        <!-- LEFT COLUMN (5 Cols): Audio Ingestion, Chunk Queue & Telemetry -->
+        <div class="lg:col-span-5 flex flex-col gap-5">
+
+            <!-- Drag & Drop Upload Zone -->
+            <div id="dropZone" class="studio-glass rounded-2xl p-6 border-2 border-dashed border-slate-700/80 hover:border-emerald-500/70 transition-all cursor-pointer group relative overflow-hidden">
+                <input type="file" id="audioFileInput" accept="audio/*,video/*,.mp3,.wav,.m4a,.ogg,.flac,.webm,.mp4" class="hidden">
+                <div class="flex flex-col items-center text-center">
+                    <div class="w-12 h-12 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center mb-3 group-hover:scale-105 group-hover:bg-emerald-500/20 transition">
+                        <i class="fa-solid fa-file-audio text-emerald-400 text-xl"></i>
+                    </div>
+                    <h2 class="text-sm font-semibold text-white mb-1">Drop Audio or Video File (Up to 2+ Hours)</h2>
+                    <p class="text-xs text-slate-400 mb-3 max-w-xs">
+                        MP3, WAV, M4A, FLAC, OGG, WEBM, MP4. Decoded locally into 16kHz Mono PCM Float32 (~230 MB RAM for 2 hrs).
+                    </p>
+                    <span class="px-3.5 py-1.5 rounded-xl text-xs font-medium bg-slate-800 group-hover:bg-emerald-600 text-white border border-slate-700 group-hover:border-emerald-500 transition">
+                        Select Local Media File
+                    </span>
+                </div>
+            </div>
+
+            <!-- Pre-convert tip (ffmpeg) -->
+            <details class="studio-glass rounded-2xl px-4 py-3 text-xs text-slate-300">
+                <summary class="cursor-pointer font-semibold text-slate-200 select-none"><i class="fa-solid fa-wrench text-indigo-400 mr-1.5"></i>Very long or heavy file? Convert it first with ffmpeg</summary>
+                <p class="mt-2 text-slate-400 leading-relaxed">Browsers decode the whole file into RAM, so multi-hour or high-bitrate video can fail. Whisper only uses 16 kHz mono audio anyway, so converting first is safe and makes loading near-instant.</p>
+                <div class="mt-2 flex items-start gap-2">
+                    <code id="ffmpegCmd" class="flex-1 font-mono text-[11px] text-emerald-300 bg-obsidian border border-borderline rounded-lg p-2 break-all">ffmpeg -i input.mp4 -vn -ac 1 -ar 16000 -c:a pcm_s16le output_16k_mono.wav</code>
+                    <button onclick="copyFfmpegCmd()" class="px-2.5 py-1.5 rounded-lg text-[11px] font-medium bg-slate-800 hover:bg-slate-700 border border-borderline text-slate-200 transition shrink-0">Copy</button>
+                </div>
+                <p class="mt-2 text-slate-500 leading-relaxed">WAV is lossless (about 230 MB for 2 hours) and gives the most accurate result. If size matters, swap the codec for <code class="text-slate-300">-c:a aac -b:a 64k</code> and an .m4a name (about 58 MB); it is lossy, so expect a small accuracy cost.</p>
+            </details>
+
+            <!-- File Telemetry & Pipeline Controls Card -->
+            <div id="fileTelemetryCard" class="hidden studio-glass rounded-2xl p-5 space-y-4">
+                <div class="flex items-start justify-between gap-3">
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-2">
+                            <span class="px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">READY</span>
+                            <h3 id="fileNameDisplay" class="text-sm font-semibold text-white truncate">recording.mp3</h3>
+                        </div>
+                        <p id="fileSubInfo" class="text-[11px] text-slate-400 font-mono mt-1">Analyzing audio stream...</p>
+                    </div>
+                    <button onclick="resetWorkspace()" title="Clear file" class="text-slate-400 hover:text-rose-400 p-1.5 rounded-lg hover:bg-slate-800/70 transition">
+                        <i class="fa-solid fa-trash-can text-xs"></i>
+                    </button>
+                </div>
+
+                <!-- 3-Metric Grid -->
+                <div class="grid grid-cols-3 gap-2.5">
+                    <div class="bg-obsidian/80 border border-borderline rounded-xl p-2.5">
+                        <div class="text-[10px] text-slate-500 uppercase tracking-wider">Duration</div>
+                        <div id="statDuration" class="text-xs sm:text-sm font-mono font-semibold text-white mt-0.5">--:--:--</div>
+                    </div>
+                    <div class="bg-obsidian/80 border border-borderline rounded-xl p-2.5">
+                        <div class="text-[10px] text-slate-500 uppercase tracking-wider">16k PCM RAM</div>
+                        <div id="statRam" class="text-xs sm:text-sm font-mono font-semibold text-emerald-400 mt-0.5">-- MB</div>
+                    </div>
+                    <div class="bg-obsidian/80 border border-borderline rounded-xl p-2.5">
+                        <div class="text-[10px] text-slate-500 uppercase tracking-wider">Macro-Chunks</div>
+                        <select id="macroChunkSelect" onchange="recalculateChunkPlan()" class="w-full bg-transparent text-xs sm:text-sm font-mono font-semibold text-indigo-400 mt-0.5 focus:outline-none cursor-pointer">
+                            <option value="120" class="bg-obsidian">2m slices</option>
+                            <option value="300" selected class="bg-obsidian">5m slices</option>
+                            <option value="600" class="bg-obsidian">10m slices</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Primary Action Controls: Start / Pause / Resume / Stop -->
+                <div class="flex items-center gap-2">
+                    <button id="startTranscribeBtn" onclick="startLocalTranscription()" class="flex-1 py-2.5 px-4 rounded-xl text-xs font-semibold bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white shadow-lg shadow-emerald-600/20 transition flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed">
+                        <i class="fa-solid fa-play"></i>
+                        <span id="startBtnText">Transcribe Offline</span>
+                    </button>
+
+                    <button id="pauseResumeBtn" onclick="togglePauseTranscription()" class="hidden py-2.5 px-3.5 rounded-xl text-xs font-semibold bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 transition flex items-center gap-1.5">
+                        <i id="pauseResumeIcon" class="fa-solid fa-pause"></i>
+                        <span id="pauseResumeText">Pause</span>
+                    </button>
+
+                    <button id="stopTranscribeBtn" onclick="stopTranscription()" class="hidden py-2.5 px-3.5 rounded-xl text-xs font-semibold bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 transition">
+                        Stop
+                    </button>
+                </div>
+
+                <!-- Overall Progress Bar & ETA -->
+                <div id="overallProgressWrapper" class="hidden space-y-1.5 pt-1">
+                    <div class="flex items-center justify-between text-[11px]">
+                        <span id="pipelineStatusLabel" class="text-slate-300 font-medium flex items-center gap-2 truncate pr-2">
+                            <span class="relative flex w-2 h-2 rounded-full bg-emerald-400 pulse-dot shrink-0"></span>
+                            <span class="truncate">Decoding 16kHz PCM...</span>
+                        </span>
+                        <span class="font-mono text-slate-400 shrink-0">
+                            <span id="overallPercent" class="text-emerald-400 font-semibold">0%</span> &bull; ETA <span id="etaTimer">--:--</span>
+                        </span>
+                    </div>
+                    <div class="w-full h-2 bg-obsidian rounded-full overflow-hidden border border-borderline">
+                        <div id="overallProgressBar" class="h-full bg-gradient-to-r from-emerald-500 to-indigo-400 transition-all duration-300 rounded-full" style="width: 0%"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Macro-Chunk Queue Pipeline -->
+            <div id="chunkQueueCard" class="hidden studio-glass rounded-2xl p-5 flex-1 flex flex-col min-h-[250px]">
+                <div class="flex items-center justify-between mb-3">
+                    <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-300 flex items-center gap-2">
+                        <i class="fa-solid fa-layer-group text-emerald-400"></i> 2-Hour Chunk Pipeline
+                    </h3>
+                    <span id="chunkSummaryBadge" class="text-[11px] font-mono text-slate-400">0 / 0 Done</span>
+                </div>
+                <div id="chunkListContainer" class="space-y-2 overflow-y-auto max-h-[360px] pr-1 flex-1">
+                    <!-- Chunk items rendered dynamically -->
+                </div>
+            </div>
+
+        </div>
+
+        <!-- RIGHT COLUMN (7 Cols): Synchronized Player & Interactive Transcript Workspace -->
+        <div class="lg:col-span-7 flex flex-col gap-5">
+
+            <!-- Custom Synchronized HTML5 Audio Player -->
+            <div class="studio-glass rounded-2xl p-4 sm:p-5">
+                <audio id="htmlAudioPlayer" class="hidden" preload="metadata"></audio>
+                <div class="flex items-center gap-3.5">
+                    <button id="playPauseBtn" onclick="toggleAudioPlayback()" disabled class="w-11 h-11 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-600 text-white flex items-center justify-center shadow-md transition shrink-0">
+                        <i id="playPauseIcon" class="fa-solid fa-play text-sm ml-0.5"></i>
+                    </button>
+
+                    <div class="flex-1 min-w-0">
+                        <div class="flex items-center justify-between text-[11px] font-mono mb-1.5">
+                            <span id="currentTimeDisplay" class="text-emerald-400 font-semibold">00:00:00</span>
+                            <span id="playerTrackTitle" class="text-slate-400 truncate px-2">No audio loaded</span>
+                            <span id="totalTimeDisplay" class="text-slate-400">00:00:00</span>
+                        </div>
+                        <input type="range" id="seekSlider" min="0" max="100" value="0" step="0.1" disabled class="w-full studio-slider">
+                    </div>
+
+                    <!-- Playback Speed Selector -->
+                    <button id="speedBtn" onclick="cyclePlaybackSpeed()" class="px-2.5 py-1.5 rounded-lg bg-obsidian border border-borderline hover:border-slate-600 text-[11px] font-mono font-semibold text-slate-300 transition shrink-0" title="Cycle Playback Speed">
+                        1.0x
+                    </button>
+                </div>
+            </div>
+
+            <!-- Interactive Transcript Editor & Export Workspace -->
+            <div class="studio-glass rounded-2xl flex-1 flex flex-col overflow-hidden min-h-[520px]">
+
+                <!-- Workspace Toolbar -->
+                <div class="p-3.5 sm:p-4 border-b border-borderline bg-slatepanel/70 flex flex-wrap items-center justify-between gap-3">
+                    <!-- Live Search Input -->
+                    <div class="relative flex-1 min-w-[180px]">
+                        <i class="fa-solid fa-magnifying-glass text-slate-500 text-xs absolute left-3 top-1/2 -translate-y-1/2"></i>
+                        <input type="text" id="transcriptSearchInput" oninput="filterTranscriptView()" placeholder="Search transcript text or timecode..." class="w-full bg-obsidian border border-borderline focus:border-emerald-500 rounded-xl pl-8 pr-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none transition">
+                    </div>
+
+                    <!-- Tools & One-Click Exports -->
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <button onclick="copyTranscriptClipboard()" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-borderline transition flex items-center gap-1.5" title="Copy Full Transcript">
+                            <i class="fa-regular fa-copy text-emerald-400"></i>
+                            <span class="hidden sm:inline">Copy</span>
+                        </button>
+
+                        <!-- Export Formats -->
+                        <div class="flex items-center bg-obsidian border border-borderline rounded-lg p-0.5">
+                            <button onclick="exportTranscript('txt')" class="px-2 py-1 rounded text-[11px] font-mono font-medium text-slate-300 hover:bg-slate-800 hover:text-white transition" title="Export Timestamped Plain Text">.TXT</button>
+                            <button onclick="exportTranscript('srt')" class="px-2 py-1 rounded text-[11px] font-mono font-medium text-emerald-300 hover:bg-slate-800 hover:text-white transition" title="Export SubRip Subtitles (.srt)">.SRT</button>
+                            <button onclick="exportTranscript('md')" class="px-2 py-1 rounded text-[11px] font-mono font-medium text-indigo-300 hover:bg-slate-800 hover:text-white transition" title="Export Markdown">.MD</button>
+                            <button onclick="exportTranscript('json')" class="px-2 py-1 rounded text-[11px] font-mono font-medium text-amber-300 hover:bg-slate-800 hover:text-white transition" title="Export Structured JSON">.JSON</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Transcript Content Feed -->
+                <div id="transcriptFeed" class="flex-1 p-4 sm:p-5 overflow-y-auto space-y-2.5 max-h-[640px]">
+                    <!-- Empty State -->
+                    <div id="emptyTranscriptState" class="h-full flex flex-col items-center justify-center text-center py-16 px-4">
+                        <div class="w-14 h-14 rounded-2xl bg-slate-800/70 border border-slate-700/70 flex items-center justify-center mb-4">
+                            <i class="fa-solid fa-shield-halved text-emerald-400 text-2xl"></i>
+                        </div>
+                        <h3 class="text-sm font-semibold text-slate-200 mb-1">100% Local Offline Workspace Ready</h3>
+                        <p class="text-xs text-slate-400 max-w-md leading-relaxed mb-5">
+                            Your audio never leaves your device. Click <strong class="text-emerald-400">Download / Load Model</strong> above to cache <code class="text-slate-300">whisper-large-v3-turbo</code> locally, drop any audio/video file (up to 2+ hours), or try the <strong class="text-indigo-400">Load 2-Hr Sample Demo</strong>.
+                        </p>
+                        <div class="flex flex-wrap justify-center gap-2 text-[11px] font-mono text-slate-500">
+                            <span class="px-2.5 py-1 rounded-lg bg-obsidian border border-borderline">Click [00:14:22] to jump audio</span>
+                            <span class="px-2.5 py-1 rounded-lg bg-obsidian border border-borderline">Click text to inline-edit</span>
+                            <span class="px-2.5 py-1 rounded-lg bg-obsidian border border-borderline">Merge or delete segments</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Footer Telemetry Bar -->
+                <div class="px-4 py-2.5 border-t border-borderline bg-obsidian/80 flex items-center justify-between text-[11px] text-slate-400 font-mono">
+                    <span id="wordCountDisplay">0 segments &bull; 0 words</span>
+                    <span id="detectedLangFooter" class="text-emerald-400/90">Auto-Language: Ready</span>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <script>
+        /**
+         * ============================================================================
+         * WHISPER STUDIO LOCAL — 100% IN-BROWSER OFFLINE 2-HOUR ENGINE
+         * ============================================================================
+         * Architecture:
+         * 1. Inline Blob Web Worker running `@huggingface/transformers@3`:
+         *    - Keeps all ONNX WebGPU / WASM inference off the main UI thread so
+         *      scrubbing audio, editing text, and tracking progress stay 60fps smooth.
+         *    - Automatically selects safe <2GB ONNX quantization (`q4` decoder + `fp16`
+         *      encoder on WebGPU; `q8` on WASM) so `whisper-large-v3-turbo` runs
+         *      reliably without hitting Chromium's 2GB ArrayBuffer limit.
+         * 2. Low-Memory 16kHz Mono PCM Pipeline:
+         *    - Decodes multi-hour audio/video files via `OfflineAudioContext` into a
+         *      single 16,000 Hz mono `Float32Array` (~230 MB for 2 full hours).
+         *    - Slices the buffer into configurable macro-chunks (2m, 5m, or 10m with
+         *      2.0s boundary overlap) and transfers each slice via zero-copy
+         *      Transferable ArrayBuffer to the Whisper Web Worker.
+         * 3. Global 2-Hour Timecode Mapping:
+         *    - Offsets every Whisper `[start, end]` chunk timestamp by `macroChunk.startSec`
+         *      to produce accurate `[HH:MM:SS]` global timestamps and `.SRT` captions.
+         */
+
+        // --- Global Application State ---
+        const state = {
+            worker: null,
+            hasWebGPU: false,
+            loadedModelId: null,
+            isModelLoading: false,
+            downloadFilesMap: {},
+
+            file: null,
+            objectUrl: null,
+            pcm16kBuffer: null, // Float32Array at 16,000 Hz Mono
+            totalDurationSec: 0,
+
+            chunks: [], // { index, startSec, endSec, durationSec, status, errorMsg, segments }
+            transcriptItems: [], // { id, chunkIndex, startSec, endSec, timestampStr, text }
+
+            isProcessing: false,
+            isPaused: false,
+            stopRequested: false,
+            activeChunkResolve: null,
+            activeChunkReject: null,
+
+            processingStartMs: 0,
+            completedAudioSec: 0,
+            playbackSpeeds: [1.0, 1.25, 1.5, 2.0, 0.75],
+            currentSpeedIdx: 0,
+            isDemoMode: false
+        };
+
+        // --- DOM Element References ---
+        const dom = {
+            hardwareBadgeText: document.getElementById('hardwareBadgeText'),
+            modelSelect: document.getElementById('modelSelect'),
+            languageSelect: document.getElementById('languageSelect'),
+            taskSelect: document.getElementById('taskSelect'),
+            cacheStatusBadge: document.getElementById('cacheStatusBadge'),
+            loadModelBtn: document.getElementById('loadModelBtn'),
+            loadModelIcon: document.getElementById('loadModelIcon'),
+            loadModelBtnText: document.getElementById('loadModelBtnText'),
+            modelDownloadDrawer: document.getElementById('modelDownloadDrawer'),
+            modelDownloadStatus: document.getElementById('modelDownloadStatus'),
+            modelDownloadBytes: document.getElementById('modelDownloadBytes'),
+            modelDownloadBar: document.getElementById('modelDownloadBar'),
+            modelFileBadges: document.getElementById('modelFileBadges'),
+
+            dropZone: document.getElementById('dropZone'),
+            audioFileInput: document.getElementById('audioFileInput'),
+            fileTelemetryCard: document.getElementById('fileTelemetryCard'),
+            fileNameDisplay: document.getElementById('fileNameDisplay'),
+            fileSubInfo: document.getElementById('fileSubInfo'),
+            statDuration: document.getElementById('statDuration'),
+            statRam: document.getElementById('statRam'),
+            macroChunkSelect: document.getElementById('macroChunkSelect'),
+
+            startTranscribeBtn: document.getElementById('startTranscribeBtn'),
+            startBtnText: document.getElementById('startBtnText'),
+            pauseResumeBtn: document.getElementById('pauseResumeBtn'),
+            pauseResumeIcon: document.getElementById('pauseResumeIcon'),
+            pauseResumeText: document.getElementById('pauseResumeText'),
+            stopTranscribeBtn: document.getElementById('stopTranscribeBtn'),
+
+            overallProgressWrapper: document.getElementById('overallProgressWrapper'),
+            pipelineStatusLabel: document.getElementById('pipelineStatusLabel'),
+            overallPercent: document.getElementById('overallPercent'),
+            etaTimer: document.getElementById('etaTimer'),
+            overallProgressBar: document.getElementById('overallProgressBar'),
+
+            chunkQueueCard: document.getElementById('chunkQueueCard'),
+            chunkSummaryBadge: document.getElementById('chunkSummaryBadge'),
+            chunkListContainer: document.getElementById('chunkListContainer'),
+
+            htmlAudioPlayer: document.getElementById('htmlAudioPlayer'),
+            playPauseBtn: document.getElementById('playPauseBtn'),
+            playPauseIcon: document.getElementById('playPauseIcon'),
+            currentTimeDisplay: document.getElementById('currentTimeDisplay'),
+            totalTimeDisplay: document.getElementById('totalTimeDisplay'),
+            playerTrackTitle: document.getElementById('playerTrackTitle'),
+            seekSlider: document.getElementById('seekSlider'),
+            speedBtn: document.getElementById('speedBtn'),
+
+            transcriptSearchInput: document.getElementById('transcriptSearchInput'),
+            transcriptFeed: document.getElementById('transcriptFeed'),
+            emptyTranscriptState: document.getElementById('emptyTranscriptState'),
+            wordCountDisplay: document.getElementById('wordCountDisplay'),
+            detectedLangFooter: document.getElementById('detectedLangFooter'),
+            toastContainer: document.getElementById('toastContainer')
+        };
+
+        // --- Initialization ---
+        window.addEventListener('DOMContentLoaded', async () => {
+            await detectComputeBackend();
+            setupDragAndDrop();
+            setupAudioPlayerListeners();
+            checkBrowserCacheStatus();
+            dom.modelSelect.addEventListener('change', checkBrowserCacheStatus);
+            populateLanguageList();
+        });
+
+        // --- Hardware Detection (WebGPU vs WASM) ---
+        async function detectComputeBackend() {
+            try {
+                if ('gpu' in navigator) {
+                    const adapter = await navigator.gpu.requestAdapter();
+                    if (adapter) {
+                        state.hasWebGPU = true;
+                        dom.hardwareBadgeText.innerHTML = `<span class="text-emerald-400 font-semibold">WebGPU Accelerated</span> (fp16/q4)`;
+                        return;
+                    }
+                }
+            } catch (e) {
+                console.warn('WebGPU probe failed, falling back to WASM:', e);
+            }
+            state.hasWebGPU = false;
+            dom.hardwareBadgeText.innerHTML = `<span class="text-amber-300 font-semibold">WASM CPU Mode</span> (q8)`;
+        }
+
+        // --- Check if Model Weights Already Exist in Browser Cache Storage ---
+        async function checkBrowserCacheStatus() {
+            const selectedModel = dom.modelSelect.value;
+            if (state.loadedModelId === selectedModel) {
+                dom.cacheStatusBadge.textContent = 'Ready in Memory';
+                dom.cacheStatusBadge.className = 'text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+                return;
+            }
+            try {
+                if ('caches' in window) {
+                    const cache = await caches.open('transformers-cache');
+                    const keys = await cache.keys();
+                    const isCached = keys.some(req => req.url.includes(selectedModel.split('/')[1]));
+                    if (isCached) {
+                        dom.cacheStatusBadge.textContent = 'Cached Offline';
+                        dom.cacheStatusBadge.className = 'text-[10px] font-mono px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-300 border border-indigo-500/30';
+                        dom.loadModelBtnText.textContent = 'Load Cached Model';
+                        return;
+                    }
+                }
+            } catch (_) {}
+
+            dom.cacheStatusBadge.textContent = 'Not Cached';
+            dom.cacheStatusBadge.className = 'text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700';
+            dom.loadModelBtnText.textContent = 'Download / Load Model';
+        }
+
+        // --- Inline Web Worker Factory for Transformers.js v3 ---
+        function createWhisperWorker() {
+            const workerCode = `
+                import { pipeline, env, Tensor } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3';
+
+                // Configure browser cache & remote Hugging Face Hub access
+                env.allowLocalModels = false;
+                env.useBrowserCache = true;
+
+                let transcriber = null;
+                let currentModelId = null;
+
+                // Transformers.js has no built-in Whisper language detection, so we read the
+                // model's own language-token probabilities after a single decoder step.
+                function tokId(t) {
+                    const m = transcriber.tokenizer.model;
+                    let id;
+                    if (m && m.tokens_to_ids && m.tokens_to_ids.get) id = m.tokens_to_ids.get(t);
+                    if (id === undefined && m && m.convert_tokens_to_ids) id = m.convert_tokens_to_ids([t])[0];
+                    return typeof id === 'number' ? id : null;
+                }
+                async function detectOne(audio, codes) {
+                    const sot = tokId('<|startoftranscript|>');
+                    const langs = codes.map(c => [c, tokId('<|' + c + '|>')]).filter(x => x[1] !== null);
+                    if (sot === null || langs.length < 50) throw new Error('This model exposes no language tokens.');
+                    const feats = await transcriber.processor(audio);
+                    const out = await transcriber.model({
+                        input_features: feats.input_features,
+                        decoder_input_ids: new Tensor('int64', BigInt64Array.from([BigInt(sot)]), [1, 1])
+                    });
+                    const row = out.logits.data;
+                    let max = -Infinity;
+                    langs.forEach(l => { if (row[l[1]] > max) max = row[l[1]]; });
+                    let sum = 0;
+                    const exps = langs.map(l => { const e = Math.exp(row[l[1]] - max); sum += e; return [l[0], e]; });
+                    return exps.map(x => [x[0], x[1] / sum]);
+                }
+
+                self.onmessage = async (event) => {
+                    const { type, payload } = event.data;
+
+                    if (type === 'LOAD_MODEL') {
+                        const { modelId, useWebGPU } = payload;
+                        try {
+                            if (transcriber && currentModelId === modelId) {
+                                self.postMessage({ type: 'MODEL_READY', payload: { modelId } });
+                                return;
+                            }
+
+                            // Safe <2GB ONNX quantization profiles to avoid Chromium ArrayBuffer limits
+                            const device = useWebGPU ? 'webgpu' : 'wasm';
+                            const dtype = useWebGPU
+                                ? { encoder_model: 'fp16', decoder_model_merged: 'q4' }
+                                : 'q8';
+
+                            if (transcriber && transcriber.dispose) { try { await transcriber.dispose(); } catch (_) {} }
+                            transcriber = null;
+                            transcriber = await pipeline('automatic-speech-recognition', modelId, {
+                                device,
+                                dtype,
+                                progress_callback: (progressInfo) => {
+                                    self.postMessage({
+                                        type: 'DOWNLOAD_PROGRESS',
+                                        payload: progressInfo
+                                    });
+                                }
+                            });
+
+                            currentModelId = modelId;
+                            self.postMessage({ type: 'MODEL_READY', payload: { modelId } });
+                        } catch (err) {
+                            transcriber = null;
+                            currentModelId = null;
+                            self.postMessage({
+                                type: 'MODEL_ERROR',
+                                payload: { message: err?.message || String(err) }
+                            });
+                        }
+                    }
+
+                    if (type === 'DETECT_LANGUAGE') {
+                        try {
+                            if (!transcriber) throw new Error('Whisper model is not loaded in worker.');
+                            const results = [];
+                            for (const w of payload.windows) results.push(await detectOne(w, payload.codes));
+                            self.postMessage({ type: 'LANG_RESULT', payload: { results } });
+                        } catch (err) {
+                            self.postMessage({ type: 'LANG_ERROR', payload: { message: err?.message || String(err) } });
+                        }
+                    }
+
+                    if (type === 'TRANSCRIBE_CHUNK') {
+                        const { chunkIndex, audioSlice, language, task } = payload;
+                        try {
+                            if (!transcriber) {
+                                throw new Error('Whisper model is not loaded in worker.');
+                            }
+
+                            const options = {
+                                chunk_length_s: 30,
+                                stride_length_s: 5,
+                                return_timestamps: true,
+                                task: task || 'transcribe'
+                            };
+
+                            if (!language || language.indexOf('auto') === 0) { throw new Error('Language was not resolved before transcription.'); }
+                            if (language) {
+                                options.language = language;
+                            }
+
+                            const result = await transcriber(audioSlice, options);
+
+                            self.postMessage({
+                                type: 'CHUNK_RESULT',
+                                payload: {
+                                    chunkIndex,
+                                    chunks: result?.chunks || [],
+                                    text: result?.text || ''
+                                }
+                            });
+                        } catch (err) {
+                            self.postMessage({
+                                type: 'CHUNK_ERROR',
+                                payload: {
+                                    chunkIndex,
+                                    message: err?.message || String(err)
+                                }
+                            });
+                        }
+                    }
+                };
+            `;
+
+            const blob = new Blob([workerCode], { type: 'application/javascript' });
+            const workerUrl = URL.createObjectURL(blob);
+            const worker = new Worker(workerUrl, { type: 'module' });
+
+            worker.onmessage = handleWorkerMessage;
+            worker.onerror = (err) => {
+                console.error('Worker runtime error:', err);
+                showToast('Background AI worker encountered an error.', 'error');
+                state.isModelLoading = false;
+                dom.loadModelBtn.disabled = false;
+                if (state.activeChunkReject) {
+                    const r = state.activeChunkReject;
+                    state.activeChunkResolve = null;
+                    state.activeChunkReject = null;
+                    r(new Error('AI worker crashed (out of memory or GPU lost). Retry the chunk or switch to a smaller model.'));
+                }
+            };
+
+            return worker;
+        }
+
+        function handleWorkerMessage(event) {
+            const { type, payload } = event.data;
+
+            if (type === 'DOWNLOAD_PROGRESS') {
+                updateModelDownloadUI(payload);
+            } else if (type === 'MODEL_READY') {
+                state.isModelLoading = false;
+                state.loadedModelId = payload.modelId;
+                dom.loadModelBtn.disabled = false;
+                dom.loadModelIcon.className = 'fa-solid fa-check';
+                dom.loadModelBtnText.textContent = 'Model Ready';
+                dom.cacheStatusBadge.textContent = 'Active in RAM';
+                dom.cacheStatusBadge.className = 'text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/35';
+                dom.modelDownloadStatus.innerHTML = `<i class="fa-solid fa-circle-check text-emerald-400"></i> <span>Loaded ${escapeHtml(payload.modelId)} (${state.hasWebGPU ? 'WebGPU' : 'WASM'})</span>`;
+                dom.modelDownloadBar.style.width = '100%';
+                showToast(`Local model ${payload.modelId.split('/')[1]} loaded & cached!`, 'success');
+            } else if (type === 'MODEL_ERROR') {
+                state.isModelLoading = false;
+                dom.loadModelBtn.disabled = false;
+                dom.loadModelIcon.className = 'fa-solid fa-rotate-right';
+                dom.loadModelBtnText.textContent = 'Retry Load';
+                dom.modelDownloadStatus.innerHTML = `<i class="fa-solid fa-circle-xmark text-rose-400"></i> <span class="text-rose-300">${escapeHtml(payload.message)}</span>`;
+                showToast(`Model load error: ${payload.message}`, 'error');
+            } else if (type === 'CHUNK_RESULT' || type === 'LANG_RESULT') {
+                if (state.activeChunkResolve) {
+                    const resolve = state.activeChunkResolve;
+                    state.activeChunkResolve = null;
+                    state.activeChunkReject = null;
+                    resolve(payload);
+                }
+            } else if (type === 'CHUNK_ERROR' || type === 'LANG_ERROR') {
+                if (state.activeChunkReject) {
+                    const reject = state.activeChunkReject;
+                    state.activeChunkResolve = null;
+                    state.activeChunkReject = null;
+                    reject(new Error(payload.message));
+                }
+            }
+        }
+
+        // --- Load / Download Local Whisper Model ---
+        function initLocalWhisperModel() {
+            if (state.isModelLoading) return;
+
+            const modelId = dom.modelSelect.value;
+            if (!state.worker) {
+                state.worker = createWhisperWorker();
+            }
+
+            state.isModelLoading = true;
+            state.downloadFilesMap = {};
+            dom.loadModelBtn.disabled = true;
+            dom.loadModelIcon.className = 'fa-solid fa-circle-notch fa-spin';
+            dom.loadModelBtnText.textContent = 'Loading Weights...';
+            dom.modelDownloadDrawer.classList.remove('hidden');
+            dom.modelDownloadBar.style.width = '3%';
+            dom.modelFileBadges.innerHTML = '';
+            dom.modelDownloadStatus.innerHTML = `<i class="fa-solid fa-circle-notch fa-spin text-emerald-400"></i> <span>Fetching ${escapeHtml(modelId)} (cached automatically for offline use)...</span>`;
+
+            state.worker.postMessage({
+                type: 'LOAD_MODEL',
+                payload: {
+                    modelId,
+                    useWebGPU: state.hasWebGPU
+                }
+            });
+        }
+
+        function updateModelDownloadUI(info) {
+            if (!info || !info.file) return;
+
+            if (info.status === 'progress' || info.status === 'done' || info.status === 'initiate') {
+                state.downloadFilesMap[info.file] = {
+                    loaded: info.loaded || 0,
+                    total: info.total || 0,
+                    status: info.status
+                };
+            }
+
+            let totalLoaded = 0;
+            let totalBytes = 0;
+            const entries = Object.entries(state.downloadFilesMap);
+
+            entries.forEach(([_, data]) => {
+                if (data.total > 0) {
+                    totalLoaded += data.status === 'done' ? data.total : data.loaded;
+                    totalBytes += data.total;
+                }
+            });
+
+            if (totalBytes > 0) {
+                const pct = Math.min(99, Math.round((totalLoaded / totalBytes) * 100));
+                dom.modelDownloadBar.style.width = `${pct}%`;
+                dom.modelDownloadBytes.textContent = `${formatBytes(totalLoaded)} / ${formatBytes(totalBytes)} (${pct}%)`;
+            }
+
+            // Render compact file chips for the key ONNX files
+            const onnxFiles = entries.filter(([name]) => name.endsWith('.onnx') || name.endsWith('.onnx_data') || name.endsWith('tokenizer.json'));
+            if (onnxFiles.length > 0) {
+                dom.modelFileBadges.innerHTML = onnxFiles.map(([name, data]) => {
+                    const shortName = name.split('/').pop();
+                    const isDone = data.status === 'done';
+                    const filePct = data.total > 0 ? Math.round((data.loaded / data.total) * 100) : (isDone ? 100 : 0);
+                    return `
+                        <span class="px-2 py-0.5 rounded text-[10px] font-mono border ${isDone ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/25' : 'bg-obsidian text-slate-400 border-borderline'}">
+                            ${escapeHtml(shortName)}: ${isDone ? '✓' : filePct + '%'}
+                        </span>
+                    `;
+                }).join('');
+            }
+        }
+
+        // --- Drag & Drop + File Selection ---
+        function setupDragAndDrop() {
+            dom.dropZone.addEventListener('click', () => dom.audioFileInput.click());
+
+            ['dragenter', 'dragover'].forEach(evtName => {
+                dom.dropZone.addEventListener(evtName, (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    dom.dropZone.classList.add('border-emerald-500', 'bg-emerald-500/5');
+                });
+            });
+
+            ['dragleave', 'drop'].forEach(evtName => {
+                dom.dropZone.addEventListener(evtName, (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    dom.dropZone.classList.remove('border-emerald-500', 'bg-emerald-500/5');
+                });
+            });
+
+            dom.dropZone.addEventListener('drop', (e) => {
+                const files = e.dataTransfer?.files;
+                if (files && files.length > 0) {
+                    handleFileSelected(files[0]);
+                }
+            });
+
+            dom.audioFileInput.addEventListener('change', (e) => {
+                if (e.target.files && e.target.files.length > 0) {
+                    handleFileSelected(e.target.files[0]);
+                }
+            });
+        }
+
+        async function handleFileSelected(file) {
+            if (state.isProcessing) {
+                showToast('Please stop the active transcription before loading another file.', 'warning');
+                return;
+            }
+
+            resetWorkspace(false);
+            state.file = file;
+            state.isDemoMode = false;
+
+            if (state.objectUrl) URL.revokeObjectURL(state.objectUrl);
+            state.objectUrl = URL.createObjectURL(file);
+            dom.htmlAudioPlayer.src = state.objectUrl;
+            dom.playerTrackTitle.textContent = file.name;
+            dom.playPauseBtn.disabled = false;
+            dom.seekSlider.disabled = false;
+
+            dom.fileTelemetryCard.classList.remove('hidden');
+            dom.fileNameDisplay.textContent = file.name;
+            dom.fileSubInfo.textContent = `File size: ${formatBytes(file.size)} • Probing media stream...`;
+            dom.startTranscribeBtn.disabled = true;
+
+            try {
+                const durationSec = await getMediaDuration(dom.htmlAudioPlayer);
+                state.totalDurationSec = durationSec;
+
+                const estimatedPcmBytes = Math.ceil(durationSec * 16000 * 4); // Float32Array 4 bytes/sample at 16kHz
+                dom.statDuration.textContent = formatTimecode(durationSec, true);
+                dom.statRam.textContent = `~${formatBytes(estimatedPcmBytes)}`;
+
+                recalculateChunkPlan();
+                dom.chunkQueueCard.classList.remove('hidden');
+                dom.startTranscribeBtn.disabled = false;
+                showToast(`Loaded "${file.name}" (${formatTimecode(durationSec, true)})`, 'success');
+            } catch (err) {
+                console.error('Metadata error:', err);
+                dom.fileSubInfo.textContent = 'Error reading audio track. Ensure valid audio/video file.';
+                showToast('Could not read audio duration from this file.', 'error');
+            }
+        }
+
+        function recalculateChunkPlan() {
+            if (!state.totalDurationSec) return;
+            if (state.isProcessing) return;
+
+            const stepSec = parseInt(dom.macroChunkSelect.value, 10) || 300;
+            state.chunks = buildChunkPlan(state.totalDurationSec, stepSec);
+            if (state.pcm16kBuffer) snapBoundaries(state.chunks, state.pcm16kBuffer);
+            dom.fileSubInfo.textContent = `${state.chunks.length} macro-chunks (${Math.round(stepSec / 60)}m each, cut at pauses) • 16kHz Mono`;
+            renderChunkQueue();
+        }
+
+        function buildChunkPlan(totalDurationSec, stepSec) {
+            const chunks = [];
+            const overlapSec = 0; // cuts are snapped to quiet points instead of overlapped
+            let cursor = 0;
+            let index = 0;
+
+            while (cursor < totalDurationSec) {
+                const startSec = index === 0 ? 0 : Math.max(0, cursor - overlapSec);
+                const endSec = Math.min(totalDurationSec, cursor + stepSec);
+                chunks.push({
+                    index,
+                    startSec,
+                    endSec,
+                    durationSec: endSec - startSec,
+                    status: 'pending', // pending | running | done | error
+                    errorMsg: '',
+                    segments: []
+                });
+                cursor += stepSec;
+                index++;
+            }
+            return chunks;
+        }
+
+        function getMediaDuration(audioEl) {
+            return new Promise((resolve, reject) => {
+                if (audioEl.readyState >= 1 && isFinite(audioEl.duration) && audioEl.duration > 0) {
+                    resolve(audioEl.duration);
+                    return;
+                }
+                const onLoaded = () => {
+                    cleanup();
+                    if (isFinite(audioEl.duration) && audioEl.duration > 0) resolve(audioEl.duration);
+                    else reject(new Error('Invalid media duration'));
+                };
+                const onError = () => {
+                    cleanup();
+                    reject(new Error('Media load error'));
+                };
+                const cleanup = () => {
+                    audioEl.removeEventListener('loadedmetadata', onLoaded);
+                    audioEl.removeEventListener('error', onError);
+                };
+                audioEl.addEventListener('loadedmetadata', onLoaded);
+                audioEl.addEventListener('error', onError);
+            });
+        }
+
+        // --- Decode Any Audio/Video File Directly into 16,000 Hz Mono Float32Array ---
+        async function decodeTo16kMonoFloat32(file) {
+            updatePipelineStatus('Decoding & resampling audio to 16kHz Mono PCM...');
+            const arrayBuffer = await file.arrayBuffer();
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            let audioCtx;
+            try { audioCtx = new AudioCtx({ sampleRate: 16000 }); } catch (_) { audioCtx = new AudioCtx(); }
+
+            let decodedBuffer;
+            try {
+                decodedBuffer = await audioCtx.decodeAudioData(arrayBuffer);
+            } catch (e) {
+                throw new Error('Your browser could not decode this file (too large or unsupported codec). Convert it first: ffmpeg -i input -vn -ac 1 -ar 16000 -c:a pcm_s16le out.wav');
+            } finally {
+                if (audioCtx.state !== 'closed') {
+                    await audioCtx.close();
+                }
+            }
+
+            // Already 16 kHz: just average channels (no second render, half the RAM)
+            let pcm;
+            if (decodedBuffer.sampleRate === 16000) {
+                const ch = decodedBuffer.numberOfChannels;
+                pcm = new Float32Array(decodedBuffer.length);
+                for (let c = 0; c < ch; c++) {
+                    const d = decodedBuffer.getChannelData(c);
+                    for (let i = 0; i < pcm.length; i++) pcm[i] += d[i] / ch;
+                }
+            } else {
+                const targetRate = 16000;
+                const targetLength = Math.ceil(decodedBuffer.duration * targetRate);
+                const offlineCtx = new OfflineAudioContext(1, targetLength, targetRate);
+                const source = offlineCtx.createBufferSource();
+                source.buffer = decodedBuffer;
+                source.connect(offlineCtx.destination);
+                source.start(0);
+                pcm = (await offlineCtx.startRendering()).getChannelData(0);
+            }
+            syncPlanWithDecodedAudio(pcm);
+            return pcm;
+        }
+
+        // --- Language Detection (Whisper language tokens, sampled across the file) ---
+        const WHISPER_LANG_CODES = 'en zh de es ru ko fr ja pt tr pl ca nl ar sv it id hi fi vi he uk el ms cs ro da hu ta no th ur hr bg lt la mi ml cy sk te fa lv bn sr az sl kn et mk br eu is hy ne mn bs kk sq sw gl mr pa si km sn yo so af oc ka be tg sd gu am yi lo uz fo ht ps tk nn mt sa lb my bo tl mg as tt haw ln ha ba jw su'.split(' ');
+
+        function langName(code) {
+            try { return new Intl.DisplayNames(['en'], { type: 'language' }).of(code) || code; } catch (_) { return code; }
+        }
+
+        function populateLanguageList() {
+            const grp = document.createElement('optgroup');
+            grp.label = 'All Whisper languages (A\u2013Z)';
+            WHISPER_LANG_CODES.map(c => [c, langName(c)]).sort((a, b) => a[1].localeCompare(b[1])).forEach(([c, n]) => {
+                const o = document.createElement('option');
+                o.value = c;
+                o.textContent = n;
+                grp.appendChild(o);
+            });
+            dom.languageSelect.appendChild(grp);
+        }
+
+        function rmsOf(buf, a, b) {
+            let s = 0, n = 0;
+            for (let i = a; i < b; i += 4) { s += buf[i] * buf[i]; n++; }
+            return Math.sqrt(s / Math.max(1, n));
+        }
+
+        // Up to maxWindows 30 s windows that actually contain sound, spread evenly across the range
+        function pickSpeechWindows(startSec, endSec, maxWindows) {
+            const sr = 16000, win = 30 * sr, pcm = state.pcm16kBuffer;
+            const s0 = Math.floor(startSec * sr), e0 = Math.min(pcm.length, Math.floor(endSec * sr));
+            const span = e0 - s0;
+            if (span <= 0) return [];
+            if (span <= win) return [pcm.slice(s0, e0)];
+            const cands = [];
+            for (let g = 0; g < 24; g++) {
+                const off = s0 + Math.floor(g * (span - win) / 23);
+                cands.push({ off, rms: rmsOf(pcm, off, off + win) });
+            }
+            const sorted = cands.map(c => c.rms).sort((a, b) => a - b);
+            const floor = Math.max(0.004, sorted[Math.floor(sorted.length / 2)] * 0.5);
+            const voiced = cands.filter(c => c.rms >= floor);
+            const pool = voiced.length ? voiced : [];
+            const step = Math.max(1, Math.floor(pool.length / maxWindows));
+            const picked = [];
+            for (let i = 0; i < pool.length && picked.length < maxWindows; i += step) picked.push(pool[i]);
+            return picked.map(c => pcm.slice(c.off, c.off + win));
+        }
+
+        async function detectLanguage(startSec, endSec, maxWindows) {
+            const windows = pickSpeechWindows(startSec, endSec, maxWindows);
+            if (!windows.length) return null;
+            const { results } = await new Promise((resolve, reject) => {
+                state.activeChunkResolve = resolve;
+                state.activeChunkReject = reject;
+                state.worker.postMessage({ type: 'DETECT_LANGUAGE', payload: { windows, codes: WHISPER_LANG_CODES } }, windows.map(w => w.buffer));
+            });
+            const sum = {}, votes = {};
+            results.forEach(r => {
+                let best = r[0];
+                r.forEach(([c, p]) => { sum[c] = (sum[c] || 0) + p / results.length; if (p > best[1]) best = [c, p]; });
+                votes[best[0]] = (votes[best[0]] || 0) + 1;
+            });
+            const ranked = Object.entries(sum).sort((a, b) => b[1] - a[1]);
+            const [code, confidence] = ranked[0];
+            return { code, name: langName(code), confidence, agreement: (votes[code] || 0) / results.length, windows: results.length };
+        }
+
+        function announceDetection(det) {
+            const pct = Math.round(det.confidence * 100);
+            dom.detectedLangFooter.textContent = `Detected: ${det.name} (${pct}%) \u2022 ${Math.round(det.agreement * det.windows)}/${det.windows} samples agree`;
+            if (det.confidence < 0.6 || det.agreement < 0.7) {
+                showToast(`Language is uncertain (${det.name}, ${pct}%). For mixed-language audio use "every chunk" mode, or pick the language yourself.`, 'warning');
+            } else {
+                showToast(`Detected ${det.name} (${pct}% confidence).`, 'success');
+            }
+        }
+
+        // Always returns a concrete language code; Whisper would silently assume English otherwise
+        async function resolveLanguageFor(chunk) {
+            const sel = dom.languageSelect.value;
+            if (sel !== 'auto' && sel !== 'auto-chunk') return sel;
+            if (sel === 'auto') {
+                if (!state.detected) {
+                    updatePipelineStatus('Detecting spoken language (sampling the whole file)...');
+                    state.detected = await detectLanguage(0, state.totalDurationSec, 8);
+                    if (!state.detected) throw new Error('No clear speech found to detect the language. Choose a language manually.');
+                    announceDetection(state.detected);
+                }
+                return state.detected.code;
+            }
+            updatePipelineStatus(`Detecting language for chunk ${chunk.index + 1}...`);
+            const det = await detectLanguage(chunk.startSec, chunk.endSec, 3);
+            const code = det && det.confidence >= 0.5 ? det.code : (state.lastLang || (det && det.code));
+            if (!code) throw new Error(`No clear speech in chunk ${chunk.index + 1} to detect its language.`);
+            state.lastLang = code;
+            dom.detectedLangFooter.textContent = `Chunk ${chunk.index + 1}: ${langName(code)}${det ? ' (' + Math.round(det.confidence * 100) + '%)' : ''}`;
+            return code;
+        }
+
+        // --- Chunk integrity: cut at the quietest moment near each nominal boundary ---
+        function snapBoundaries(chunks, pcm) {
+            const sr = 16000, hop = 800, reach = 12;
+            for (let i = 0; i < chunks.length - 1; i++) {
+                const nominal = chunks[i].endSec;
+                const a = Math.max(Math.floor((nominal - reach) * sr), Math.floor(chunks[i].startSec * sr) + 30 * sr);
+                const b = Math.min(Math.floor((nominal + reach) * sr), pcm.length - hop);
+                let best = nominal, bestE = Infinity;
+                for (let p = a; p + hop <= b; p += hop) {
+                    let e = 0;
+                    for (let j = p; j < p + hop; j += 4) e += pcm[j] * pcm[j];
+                    if (e < bestE) { bestE = e; best = (p + hop / 2) / sr; }
+                }
+                chunks[i].endSec = best;
+                chunks[i + 1].startSec = best;
+            }
+            chunks.forEach(c => { c.durationSec = c.endSec - c.startSec; });
+        }
+
+        // The decoded audio is the source of truth for length (media metadata can be wrong for VBR/webm)
+        function syncPlanWithDecodedAudio(pcm) {
+            const actual = pcm.length / 16000;
+            state.fileRms = rmsOf(pcm, 0, pcm.length);
+            if (Math.abs(actual - state.totalDurationSec) > 0.5 && !state.chunks.some(c => c.status === 'done')) {
+                state.totalDurationSec = actual;
+                dom.statDuration.textContent = formatTimecode(actual, true);
+                state.chunks = buildChunkPlan(actual, parseInt(dom.macroChunkSelect.value, 10) || 300);
+            }
+            snapBoundaries(state.chunks, pcm);
+            renderChunkQueue();
+        }
+
+        // Drop text Whisper invented over near-silence, and runaway repetition loops
+        function guardSegments(segs) {
+            const pcm = state.pcm16kBuffer, sr = 16000, quiet = 0.05 * (state.fileRms || 0);
+            const out = [];
+            let prev = '', repeats = 0;
+            for (const s of segs) {
+                const a = Math.floor(s.startSec * sr), b = Math.min(pcm.length, Math.ceil(s.endSec * sr));
+                if (b > a && s.text.length < 80 && rmsOf(pcm, a, b) < quiet) { state.suppressed = (state.suppressed || 0) + 1; continue; }
+                const norm = s.text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+                repeats = (norm && norm === prev) ? repeats + 1 : 0;
+                prev = norm;
+                if (repeats >= 2) { state.suppressed = (state.suppressed || 0) + 1; continue; }
+                out.push(s);
+            }
+            return out;
+        }
+
+        function copyFfmpegCmd() {
+            const t = document.getElementById('ffmpegCmd').textContent;
+            (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject())
+                .then(() => showToast('ffmpeg command copied.', 'success'))
+                .catch(() => showToast('Select the command and copy it manually.', 'warning'));
+        }
+
+        // --- Local Offline 2-Hour Transcription Pipeline ---
+        async function startLocalTranscription() {
+            if (!state.file) {
+                showToast('Please select an audio or video file first.', 'warning');
+                return;
+            }
+
+            if (dom.taskSelect.value === 'translate' && dom.modelSelect.value.includes('turbo')) {
+                showToast('large-v3-turbo was not trained for translation and is unreliable at it. Pick whisper-small for English translation, or switch Task to Transcribe.', 'warning');
+                return;
+            }
+
+            // Ensure model is loaded first (auto-triggers load if user clicked Transcribe directly)
+            const selectedModel = dom.modelSelect.value;
+            if (state.loadedModelId !== selectedModel) {
+                showToast(`Loading ${selectedModel.split('/')[1]} into browser first...`, 'info');
+                initLocalWhisperModel();
+                await waitForModelReady();
+                if (state.loadedModelId !== selectedModel) return;
+            }
+
+            state.isProcessing = true;
+            state.isPaused = false;
+            state.stopRequested = false;
+            state.processingStartMs = Date.now();
+            state.completedAudioSec = state.chunks
+                .filter(c => c.status === 'done')
+                .reduce((acc, c) => acc + c.durationSec, 0);
+
+            setProcessingControls(true);
+
+            try {
+                if (!state.pcm16kBuffer) {
+                    state.pcm16kBuffer = await decodeTo16kMonoFloat32(state.file);
+                }
+
+                const lang = dom.languageSelect.value;
+                const task = dom.taskSelect.value;
+                dom.detectedLangFooter.textContent = lang.startsWith('auto')
+                    ? 'Language: Auto-Detect (99 Languages)'
+                    : `Language Hint: ${lang.charAt(0).toUpperCase() + lang.slice(1)}`;
+
+                for (let i = 0; i < state.chunks.length; i++) {
+                    if (state.stopRequested) break;
+
+                    // Handle Pause state cleanly between chunks
+                    while (state.isPaused && !state.stopRequested) {
+                        updatePipelineStatus('Paused. Click Resume to continue...');
+                        await new Promise(r => setTimeout(r, 250));
+                    }
+                    if (state.stopRequested) break;
+
+                    const chunk = state.chunks[i];
+                    if (chunk.status === 'done') continue;
+
+                    await transcribeSingleMacroChunk(chunk, await resolveLanguageFor(chunk), task);
+                    updateOverallProgressAndEta();
+                }
+
+                if (state.stopRequested) {
+                    updatePipelineStatus('Transcription stopped.');
+                    showToast('Transcription stopped by user.', 'info');
+                } else {
+                    const errors = state.chunks.filter(c => c.status === 'error').length;
+                    if (errors === 0) {
+                        updatePipelineStatus('100% Complete — Offline Transcription Finished!');
+                        dom.etaTimer.textContent = '00:00';
+                        showToast('Offline transcription completed with precision!', 'success');
+                    } else {
+                        updatePipelineStatus(`Completed with ${errors} failed chunk(s). Click Retry on failed items.`);
+                        showToast(`${errors} chunk(s) failed. You can retry them individually.`, 'warning');
+                    }
+                }
+            } catch (err) {
+                console.error('Transcription pipeline error:', err);
+                updatePipelineStatus(`Error: ${err.message}`);
+                showToast(`Error: ${err.message}`, 'error');
+            } finally {
+                state.isProcessing = false;
+                state.isPaused = false;
+                setProcessingControls(false);
+            }
+        }
+
+        function waitForModelReady() {
+            return new Promise((resolve) => {
+                const check = setInterval(() => {
+                    if (!state.isModelLoading) {
+                        clearInterval(check);
+                        resolve();
+                    }
+                }, 200);
+            });
+        }
+
+        async function transcribeSingleMacroChunk(chunk, language, task) {
+            chunk.status = 'running';
+            chunk.errorMsg = '';
+            chunk.language = language;
+            renderChunkQueue();
+            updatePipelineStatus(`Transcribing Chunk ${chunk.index + 1}/${state.chunks.length} (${formatTimecode(chunk.startSec, true)}–${formatTimecode(chunk.endSec, true)})...`);
+
+            const sampleRate = 16000;
+            const startSample = Math.floor(chunk.startSec * sampleRate);
+            const endSample = Math.min(state.pcm16kBuffer.length, Math.ceil(chunk.endSec * sampleRate));
+
+            // Copy slice so Transferable ArrayBuffer doesn't detach the master PCM buffer
+            const audioSlice = state.pcm16kBuffer.slice(startSample, endSample);
+
+            try {
+                const result = await new Promise((resolve, reject) => {
+                    state.activeChunkResolve = resolve;
+                    state.activeChunkReject = reject;
+
+                    state.worker.postMessage({
+                        type: 'TRANSCRIBE_CHUNK',
+                        payload: {
+                            chunkIndex: chunk.index,
+                            audioSlice,
+                            language,
+                            task
+                        }
+                    }, [audioSlice.buffer]);
+                });
+
+                // Map Whisper's chunk-relative [start, end] timestamps to global 2-hour timeline
+                let mappedSegments = [];
+                if (Array.isArray(result.chunks) && result.chunks.length > 0) {
+                    mappedSegments = result.chunks
+                        .filter(c => (c.text || '').trim().length > 0)
+                        .map((c, idx) => {
+                            const localStart = Array.isArray(c.timestamp) && typeof c.timestamp[0] === 'number' ? c.timestamp[0] : 0;
+                            const localEnd = Array.isArray(c.timestamp) && typeof c.timestamp[1] === 'number' ? c.timestamp[1] : localStart + 4;
+                            const globalStart = chunk.startSec + localStart;
+                            const globalEnd = chunk.startSec + Math.max(localStart + 0.5, localEnd);
+
+                            return {
+                                id: `seg_${chunk.index}_${idx}_${Date.now()}`,
+                                chunkIndex: chunk.index,
+                                startSec: globalStart,
+                                endSec: globalEnd,
+                                timestampStr: formatTimecode(globalStart, true),
+                                text: c.text.trim()
+                            };
+                        });
+                } else if ((result.text || '').trim().length > 0) {
+                    mappedSegments = [{
+                        id: `seg_${chunk.index}_0_${Date.now()}`,
+                        chunkIndex: chunk.index,
+                        startSec: chunk.startSec,
+                        endSec: chunk.endSec,
+                        timestampStr: formatTimecode(chunk.startSec, true),
+                        text: result.text.trim()
+                    }];
+                }
+
+                mappedSegments = guardSegments(mappedSegments);
+                mappedSegments.forEach(s => { s.lang = chunk.language; });
+
+                // Deduplicate boundary overlap (~2s) against previous chunk's last segment
+                if (chunk.index > 0 && mappedSegments.length > 0) {
+                    const prevLast = state.transcriptItems
+                        .filter(item => item.chunkIndex < chunk.index)
+                        .pop();
+                    if (prevLast && mappedSegments[0].startSec < prevLast.endSec - 0.3) {
+                        const firstWords = mappedSegments[0].text.toLowerCase().slice(0, 24);
+                        if (prevLast.text.toLowerCase().includes(firstWords)) {
+                            mappedSegments.shift();
+                        }
+                    }
+                }
+
+                state.transcriptItems = state.transcriptItems.filter(item => item.chunkIndex !== chunk.index);
+                state.transcriptItems.push(...mappedSegments);
+                state.transcriptItems.sort((a, b) => a.startSec - b.startSec);
+
+                chunk.segments = mappedSegments;
+                chunk.status = 'done';
+                state.completedAudioSec += chunk.durationSec;
+
+                renderChunkQueue();
+                renderTranscriptFeed();
+            } catch (err) {
+                chunk.status = 'error';
+                chunk.errorMsg = err.message || 'Inference error';
+                renderChunkQueue();
+            }
+        }
+
+        async function retrySingleChunk(chunkIndex) {
+            if (state.isProcessing) {
+                showToast('Wait for active chunk to finish before retrying.', 'warning');
+                return;
+            }
+            const chunk = state.chunks[chunkIndex];
+            if (!chunk) return;
+
+            const selectedModel = dom.modelSelect.value;
+            if (state.loadedModelId !== selectedModel) {
+                initLocalWhisperModel();
+                await waitForModelReady();
+                if (state.loadedModelId !== selectedModel) return;
+            }
+
+            state.isProcessing = true;
+            state.processingStartMs = Date.now();
+            setProcessingControls(true);
+
+            try {
+                if (!state.pcm16kBuffer) {
+                    state.pcm16kBuffer = await decodeTo16kMonoFloat32(state.file);
+                }
+                let retryLang;
+                try { retryLang = await resolveLanguageFor(chunk); } catch (e) { showToast(e.message, 'error'); return; }
+                await transcribeSingleMacroChunk(chunk, retryLang, dom.taskSelect.value);
+                updateOverallProgressAndEta();
+                if (chunk.status === 'done') {
+                    showToast(`Chunk #${chunkIndex + 1} transcribed!`, 'success');
+                }
+            } finally {
+                state.isProcessing = false;
+                setProcessingControls(false);
+            }
+        }
+
+        function togglePauseTranscription() {
+            if (!state.isProcessing) return;
+            state.isPaused = !state.isPaused;
+            if (state.isPaused) {
+                dom.pauseResumeIcon.className = 'fa-solid fa-play';
+                dom.pauseResumeText.textContent = 'Resume';
+                showToast('Pausing after current active chunk...', 'info');
+            } else {
+                dom.pauseResumeIcon.className = 'fa-solid fa-pause';
+                dom.pauseResumeText.textContent = 'Pause';
+                showToast('Resumed transcription.', 'info');
+            }
+        }
+
+        function stopTranscription() {
+            state.stopRequested = true;
+            state.isPaused = false;
+            showToast('Stopping after current chunk completes...', 'warning');
+        }
+
+        // --- 2-Hour Sample Demo Mode ---
+        async function runDemoSimulation() {
+            if (state.isProcessing) return;
+            resetWorkspace(false);
+            state.isDemoMode = true;
+            state.totalDurationSec = 7384; // 02:03:04
+
+            const demoUrl = createSyntheticDemoAudioUrl(120);
+            dom.htmlAudioPlayer.src = demoUrl;
+            dom.playerTrackTitle.textContent = 'Board_Strategy_Review_Full_2Hr_Recording.mp3 (Offline Demo)';
+            dom.playPauseBtn.disabled = false;
+            dom.seekSlider.disabled = false;
+
+            dom.fileTelemetryCard.classList.remove('hidden');
+            dom.fileNameDisplay.textContent = 'Board_Strategy_Review_Full_2Hr_Recording.mp3';
+            dom.fileSubInfo.textContent = 'Demo • 25 macro-chunks (5m slices) • 16kHz Mono PCM';
+            dom.statDuration.textContent = formatTimecode(state.totalDurationSec, true);
+            dom.statRam.textContent = '225.3 MB';
+
+            state.chunks = buildChunkPlan(state.totalDurationSec, 300);
+            dom.chunkQueueCard.classList.remove('hidden');
+            renderChunkQueue();
+
+            state.isProcessing = true;
+            setProcessingControls(true);
+            dom.detectedLangFooter.textContent = 'Auto-Detected: English (99.4%)';
+
+            const demoEntries = [
+                { chunk: 0, start: 8, end: 21, text: 'Welcome everyone to our Q4 architectural review. We have two full hours scheduled today to walk through the local edge inference roadmap.' },
+                { chunk: 0, start: 22, end: 39, text: 'First up: running Whisper Large V3 Turbo completely inside the browser using WebGPU so sensitive customer recordings never touch an external server.' },
+                { chunk: 3, start: 942, end: 958, text: 'When we resample a two-hour MP3 into a 16-kilohertz mono Float32 array, the entire two-hour waveform takes only 225 megabytes of RAM.' },
+                { chunk: 8, start: 2480, end: 2497, text: 'Slicing that buffer into five-minute macro-chunks with a two-second boundary overlap ensures zero clipped words across the entire two-hour timeline.' },
+                { chunk: 14, start: 4315, end: 4334, text: 'Even if a user works on an air-gapped laptop on a flight, once the ONNX weights are stored in browser Cache Storage, everything runs 100% offline.' },
+                { chunk: 20, start: 6110, end: 6128, text: 'Let us verify the SRT subtitle export format next—each timestamp needs exact millisecond precision in hours, minutes, seconds, and milliseconds.' },
+                { chunk: 24, start: 7295, end: 7315, text: 'That wraps up our two-hour session. Thanks everyone for joining, and feel free to edit or export the transcript directly from the workspace.' }
+            ];
+
+            for (let i = 0; i < state.chunks.length; i++) {
+                if (state.stopRequested) break;
+                const chunk = state.chunks[i];
+                chunk.status = 'running';
+                renderChunkQueue();
+                updatePipelineStatus(`Simulating Local Whisper Chunk ${i + 1}/${state.chunks.length}...`);
+
+                await new Promise(r => setTimeout(r, 95));
+
+                const matches = demoEntries.filter(d => d.chunk === i);
+                matches.forEach((m, idx) => {
+                    state.transcriptItems.push({
+                        id: `demo_${i}_${idx}`,
+                        chunkIndex: i,
+                        startSec: m.start,
+                        endSec: m.end,
+                        timestampStr: formatTimecode(m.start, true),
+                        text: m.text
+                    });
+                });
+
+                chunk.status = 'done';
+                renderChunkQueue();
+                if (matches.length > 0) renderTranscriptFeed();
+
+                const pct = Math.round(((i + 1) / state.chunks.length) * 100);
+                dom.overallPercent.textContent = `${pct}%`;
+                dom.overallProgressBar.style.width = `${pct}%`;
+                dom.etaTimer.textContent = `00:${String(Math.max(0, state.chunks.length - i - 1)).padStart(2, '0')}`;
+            }
+
+            state.isProcessing = false;
+            setProcessingControls(false);
+            updatePipelineStatus('2-Hour Sample Demo Ready!');
+            showToast('2-Hour Sample Demo loaded! Click any timestamp to seek or click text to edit.', 'success');
+        }
+
+        function createSyntheticDemoAudioUrl(seconds) {
+            const sampleRate = 8000;
+            const samples = new Float32Array(sampleRate * seconds);
+            for (let i = 0; i < samples.length; i++) {
+                const t = i / sampleRate;
+                const env = Math.max(0, Math.sin(t * Math.PI * 2) * 0.035);
+                samples[i] = Math.sin(2 * Math.PI * 240 * t) * env;
+            }
+            const buffer = new ArrayBuffer(44 + samples.length * 2);
+            const view = new DataView(buffer);
+            const writeStr = (off, s) => { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); };
+            writeStr(0, 'RIFF');
+            view.setUint32(4, 36 + samples.length * 2, true);
+            writeStr(8, 'WAVE');
+            writeStr(12, 'fmt ');
+            view.setUint32(16, 16, true);
+            view.setUint16(20, 1, true);
+            view.setUint16(22, 1, true);
+            view.setUint32(24, sampleRate, true);
+            view.setUint32(28, sampleRate * 2, true);
+            view.setUint16(32, 2, true);
+            view.setUint16(34, 16, true);
+            writeStr(36, 'data');
+            view.setUint32(40, samples.length * 2, true);
+            let offset = 44;
+            for (let i = 0; i < samples.length; i++, offset += 2) {
+                const s = Math.max(-1, Math.min(1, samples[i]));
+                view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+            }
+            return URL.createObjectURL(new Blob([view], { type: 'audio/wav' }));
+        }
+
+        // --- UI Rendering: Chunk Pipeline Queue ---
+        function renderChunkQueue() {
+            const doneCount = state.chunks.filter(c => c.status === 'done').length;
+            dom.chunkSummaryBadge.textContent = `${doneCount} / ${state.chunks.length} Done`;
+
+            dom.chunkListContainer.innerHTML = state.chunks.map(chunk => {
+                const rangeLabel = `${formatTimecode(chunk.startSec, true)} → ${formatTimecode(chunk.endSec, true)}`;
+                let badge = '';
+                let borderStyle = 'border-borderline bg-obsidian/65';
+
+                if (chunk.status === 'pending') {
+                    badge = `<span class="px-2 py-0.5 rounded text-[10px] font-mono bg-slate-800 text-slate-400">QUEUED</span>`;
+                } else if (chunk.status === 'running') {
+                    borderStyle = 'border-emerald-500/50 bg-emerald-500/10';
+                    badge = `<span class="px-2 py-0.5 rounded text-[10px] font-mono bg-emerald-500/20 text-emerald-300 flex items-center gap-1.5"><i class="fa-solid fa-circle-notch fa-spin"></i> WHISPER</span>`;
+                } else if (chunk.status === 'done') {
+                    borderStyle = 'border-emerald-500/25 bg-obsidian/85';
+                    badge = `<span class="px-2 py-0.5 rounded text-[10px] font-mono bg-emerald-500/15 text-emerald-400"><i class="fa-solid fa-check mr-1"></i>DONE</span>`;
+                } else if (chunk.status === 'error') {
+                    borderStyle = 'border-rose-500/50 bg-rose-500/10';
+                    badge = `
+                        <div class="flex items-center gap-1.5">
+                            <span class="px-2 py-0.5 rounded text-[10px] font-mono bg-rose-500/20 text-rose-300" title="${escapeHtml(chunk.errorMsg)}">ERROR</span>
+                            <button onclick="retrySingleChunk(${chunk.index})" class="px-2 py-0.5 rounded text-[10px] font-medium bg-rose-600 hover:bg-rose-500 text-white transition">Retry</button>
+                        </div>`;
+                }
+
+                return `
+                    <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border ${borderStyle} transition">
+                        <div class="min-w-0">
+                            <div class="flex items-center gap-2">
+                                <span class="text-[11px] font-mono font-semibold text-slate-300">#${String(chunk.index + 1).padStart(2, '0')}</span>
+                                <span class="text-[11px] font-mono text-slate-400 truncate">${rangeLabel}</span>
+                            </div>
+                            ${chunk.status === 'error' ? `<p class="text-[10px] text-rose-400 truncate mt-0.5">${escapeHtml(chunk.errorMsg)}</p>` : ''}
+                        </div>
+                        <div class="shrink-0">${badge}</div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // --- UI Rendering: Interactive Transcript Editor ---
+        function renderTranscriptFeed() {
+            const query = dom.transcriptSearchInput.value.trim().toLowerCase();
+
+            if (state.transcriptItems.length === 0) {
+                dom.emptyTranscriptState.classList.remove('hidden');
+                dom.wordCountDisplay.textContent = '0 segments • 0 words';
+                return;
+            }
+
+            dom.emptyTranscriptState.classList.add('hidden');
+
+            const filtered = query
+                ? state.transcriptItems.filter(item =>
+                    item.text.toLowerCase().includes(query) ||
+                    item.timestampStr.includes(query)
+                )
+                : state.transcriptItems;
+
+            const totalWords = state.transcriptItems.reduce((acc, item) => acc + item.text.split(/\s+/).filter(Boolean).length, 0);
+            dom.wordCountDisplay.textContent = `${state.transcriptItems.length} segments • ${totalWords.toLocaleString()} words`;
+
+            if (filtered.length === 0) {
+                dom.transcriptFeed.innerHTML = `
+                    <div class="text-center py-12 text-xs text-slate-400">
+                        No transcript segments matched "<span class="text-white font-medium">${escapeHtml(query)}</span>".
+                    </div>`;
+                return;
+            }
+
+            dom.transcriptFeed.innerHTML = filtered.map((item, idx) => {
+                const canMerge = idx < filtered.length - 1 && !query;
+                return `
+                    <div id="dom_${item.id}" class="transcript-segment group rounded-xl bg-obsidian/80 hover:bg-obsidian border border-borderline/80 p-3.5 transition-all">
+                        <div class="flex items-center justify-between gap-2 mb-1.5">
+                            <div class="flex items-center gap-2">
+                                <button onclick="seekAudioTo(${item.startSec})" class="px-2 py-0.5 rounded-md bg-emerald-500/15 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/30 font-mono text-[11px] font-semibold transition flex items-center gap-1" title="Jump audio to ${item.timestampStr}">
+                                    <i class="fa-solid fa-play text-[9px]"></i> ${item.timestampStr}
+                                </button>
+                                <span class="text-[10px] font-mono text-slate-500">→ ${formatTimecode(item.endSec, true)}</span>
+                            </div>
+
+                            <!-- Segment Actions (Merge Down / Delete) -->
+                            <div class="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition">
+                                ${canMerge ? `
+                                <button onclick="mergeWithNextSegment('${item.id}')" title="Merge with next segment" class="px-2 py-0.5 rounded text-[10px] font-mono bg-slate-800 hover:bg-indigo-600/30 text-slate-300 hover:text-indigo-200 border border-slate-700 transition">
+                                    <i class="fa-solid fa-compress"></i> Merge
+                                </button>` : ''}
+                                <button onclick="deleteSegment('${item.id}')" title="Delete segment" class="px-2 py-0.5 rounded text-[10px] font-mono bg-slate-800 hover:bg-rose-600/30 text-slate-400 hover:text-rose-200 border border-slate-700 transition">
+                                    <i class="fa-solid fa-xmark"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <p contenteditable="true"
+                           onblur="updateSegmentText('${item.id}', this.innerText)"
+                           class="text-sm text-slate-200 leading-relaxed focus:outline-none focus:bg-slate-900/95 focus:ring-1 focus:ring-emerald-500/50 rounded-lg px-1.5 py-1 -mx-1.5 transition">
+                            ${escapeHtml(item.text)}
+                        </p>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function filterTranscriptView() {
+            renderTranscriptFeed();
+        }
+
+        function updateSegmentText(segmentId, newText) {
+            const target = state.transcriptItems.find(item => item.id === segmentId);
+            if (target) {
+                target.text = newText.trim();
+                const totalWords = state.transcriptItems.reduce((acc, item) => acc + item.text.split(/\s+/).filter(Boolean).length, 0);
+                dom.wordCountDisplay.textContent = `${state.transcriptItems.length} segments • ${totalWords.toLocaleString()} words`;
+            }
+        }
+
+        function mergeWithNextSegment(segmentId) {
+            const idx = state.transcriptItems.findIndex(item => item.id === segmentId);
+            if (idx === -1 || idx >= state.transcriptItems.length - 1) return;
+            const current = state.transcriptItems[idx];
+            const next = state.transcriptItems[idx + 1];
+            current.text = `${current.text} ${next.text}`.trim();
+            current.endSec = next.endSec;
+            state.transcriptItems.splice(idx + 1, 1);
+            renderTranscriptFeed();
+            showToast('Merged segments.', 'info');
+        }
+
+        function deleteSegment(segmentId) {
+            state.transcriptItems = state.transcriptItems.filter(item => item.id !== segmentId);
+            renderTranscriptFeed();
+        }
+
+        // --- Custom Synchronized HTML5 Audio Player ---
+        function setupAudioPlayerListeners() {
+            const audio = dom.htmlAudioPlayer;
+
+            audio.addEventListener('loadedmetadata', () => {
+                const dur = state.isDemoMode ? state.totalDurationSec : audio.duration;
+                if (isFinite(dur)) {
+                    dom.totalTimeDisplay.textContent = formatTimecode(dur, true);
+                    dom.seekSlider.max = dur;
+                }
+            });
+
+            audio.addEventListener('timeupdate', () => {
+                const current = audio.currentTime;
+                dom.currentTimeDisplay.textContent = formatTimecode(current, true);
+                if (!dom.seekSlider.matches(':active')) {
+                    dom.seekSlider.value = current;
+                }
+                highlightActiveTranscriptSegment(current);
+            });
+
+            audio.addEventListener('play', () => {
+                dom.playPauseIcon.className = 'fa-solid fa-pause text-sm';
+            });
+
+            audio.addEventListener('pause', () => {
+                dom.playPauseIcon.className = 'fa-solid fa-play text-sm ml-0.5';
+            });
+
+            dom.seekSlider.addEventListener('input', (e) => {
+                const targetTime = parseFloat(e.target.value);
+                dom.currentTimeDisplay.textContent = formatTimecode(targetTime, true);
+                if (isFinite(audio.duration) && targetTime <= audio.duration) {
+                    audio.currentTime = targetTime;
+                }
+            });
+        }
+
+        function toggleAudioPlayback() {
+            const audio = dom.htmlAudioPlayer;
+            if (!audio.src) return;
+            if (audio.paused) {
+                audio.play().catch(() => showToast('Playback blocked by browser.', 'warning'));
+            } else {
+                audio.pause();
+            }
+        }
+
+        function seekAudioTo(seconds) {
+            const audio = dom.htmlAudioPlayer;
+            if (!audio.src) {
+                showToast('No audio loaded to seek.', 'info');
+                return;
+            }
+            const clamped = Math.min(audio.duration || seconds, Math.max(0, seconds));
+            audio.currentTime = clamped;
+            audio.play().catch(() => {});
+            highlightActiveTranscriptSegment(clamped);
+        }
+
+        function cyclePlaybackSpeed() {
+            state.currentSpeedIdx = (state.currentSpeedIdx + 1) % state.playbackSpeeds.length;
+            const rate = state.playbackSpeeds[state.currentSpeedIdx];
+            dom.htmlAudioPlayer.playbackRate = rate;
+            dom.speedBtn.textContent = `${rate.toFixed(rate % 1 === 0 ? 1 : 2)}x`;
+        }
+
+        function highlightActiveTranscriptSegment(currentSec) {
+            if (state.transcriptItems.length === 0) return;
+
+            let activeId = null;
+            for (let i = 0; i < state.transcriptItems.length; i++) {
+                if (state.transcriptItems[i].startSec <= currentSec + 0.4) {
+                    activeId = state.transcriptItems[i].id;
+                } else {
+                    break;
+                }
+            }
+
+            document.querySelectorAll('.transcript-segment.segment-active').forEach(el => {
+                el.classList.remove('segment-active');
+            });
+
+            if (activeId) {
+                const activeEl = document.getElementById(`dom_${activeId}`);
+                if (activeEl) activeEl.classList.add('segment-active');
+            }
+        }
+
+        // --- Exports & Clipboard ---
+        function copyTranscriptClipboard() {
+            if (state.transcriptItems.length === 0) {
+                showToast('Transcript is empty.', 'warning');
+                return;
+            }
+            const text = formatPlainTextExport();
+            const textarea = document.createElement('textarea');
+            textarea.value = text;
+            textarea.style.position = 'fixed';
+            textarea.style.opacity = '0';
+            document.body.appendChild(textarea);
+            textarea.select();
+            try {
+                document.execCommand('copy');
+                showToast('Full transcript copied to clipboard!', 'success');
+            } catch (_) {
+                showToast('Failed to copy text.', 'error');
+            }
+            document.body.removeChild(textarea);
+        }
+
+        function exportTranscript(format) {
+            if (state.transcriptItems.length === 0) {
+                showToast('Nothing to export yet.', 'warning');
+                return;
+            }
+
+            const baseName = (state.file?.name || 'whisper_transcript').replace(/\.[^/.]+$/, '');
+            let content = '';
+            let mime = 'text/plain;charset=utf-8';
+            let ext = format;
+
+            if (format === 'txt') {
+                content = formatPlainTextExport();
+            } else if (format === 'md') {
+                content = `# Offline Transcript: ${baseName}\n\n` + state.transcriptItems.map(item =>
+                    `- **[${item.timestampStr}]** ${item.text}`
+                ).join('\n\n');
+            } else if (format === 'srt') {
+                content = formatSrtExport();
+            } else if (format === 'json') {
+                mime = 'application/json;charset=utf-8';
+                content = JSON.stringify({
+                    engine: 'Whisper Studio Local (Transformers.js v3)',
+                    model: state.loadedModelId || dom.modelSelect.value,
+                    sourceFile: state.file?.name || 'demo_recording.mp3',
+                    totalDurationSec: state.totalDurationSec,
+                    exportedAt: new Date().toISOString(),
+                    task: dom.taskSelect.value,
+                    language: state.detected
+                        ? { code: state.detected.code, name: state.detected.name, confidence: Number(state.detected.confidence.toFixed(3)), agreement: state.detected.agreement }
+                        : dom.languageSelect.value,
+                    suppressedSegments: state.suppressed || 0,
+                    segments: state.transcriptItems.map(({ startSec, endSec, timestampStr, text, lang }) => ({
+                        startSec: Number(startSec.toFixed(2)),
+                        endSec: Number(endSec.toFixed(2)),
+                        timestamp: timestampStr,
+                        language: lang || null,
+                        text
+                    }))
+                }, null, 2);
+            }
+
+            const blob = new Blob([content], { type: mime });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `${baseName}_transcript.${ext}`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast(`Exported ${baseName}_transcript.${ext}`, 'success');
+        }
+
+        function formatPlainTextExport() {
+            return state.transcriptItems.map(item => `[${item.timestampStr}] ${item.text}`).join('\n\n');
+        }
+
+        function formatSrtExport() {
+            return state.transcriptItems.map((item, idx) => {
+                const startSrt = formatSrtTimestamp(item.startSec);
+                const nextStart = state.transcriptItems[idx + 1]?.startSec;
+                const rawEnd = item.endSec > item.startSec ? item.endSec : item.startSec + 4;
+                const endSec = nextStart && nextStart > item.startSec ? Math.min(nextStart - 0.04, rawEnd) : rawEnd;
+                const endSrt = formatSrtTimestamp(endSec);
+                return `${idx + 1}\n${startSrt} --> ${endSrt}\n${item.text}`;
+            }).join('\n\n');
+        }
+
+        // --- UI Progress & Control Helpers ---
+        function setProcessingControls(active) {
+            dom.startTranscribeBtn.disabled = active;
+            dom.macroChunkSelect.disabled = active || state.chunks.some(c => c.status === 'done');
+            if (active) {
+                dom.startBtnText.textContent = 'Running Offline AI...';
+                dom.pauseResumeBtn.classList.remove('hidden');
+                dom.stopTranscribeBtn.classList.remove('hidden');
+                dom.overallProgressWrapper.classList.remove('hidden');
+            } else {
+                dom.startBtnText.textContent = state.chunks.some(c => c.status === 'done')
+                    ? 'Resume / Re-run Offline'
+                    : 'Transcribe Offline';
+                dom.pauseResumeBtn.classList.add('hidden');
+                dom.stopTranscribeBtn.classList.add('hidden');
+                dom.pauseResumeIcon.className = 'fa-solid fa-pause';
+                dom.pauseResumeText.textContent = 'Pause';
+            }
+        }
+
+        function updateOverallProgressAndEta() {
+            if (state.chunks.length === 0) return;
+            const doneChunks = state.chunks.filter(c => c.status === 'done');
+            const pct = Math.round((doneChunks.length / state.chunks.length) * 100);
+            dom.overallPercent.textContent = `${pct}%`;
+            dom.overallProgressBar.style.width = `${pct}%`;
+
+            const doneAudioSec = doneChunks.reduce((acc, c) => acc + c.durationSec, 0);
+            const elapsedWallSec = (Date.now() - state.processingStartMs) / 1000;
+
+            if (doneAudioSec > 0 && elapsedWallSec > 1) {
+                const secPerAudioSec = elapsedWallSec / doneAudioSec;
+                const remainingAudioSec = Math.max(0, state.totalDurationSec - doneAudioSec);
+                const etaSec = Math.round(remainingAudioSec * secPerAudioSec);
+                const etaMins = Math.floor(etaSec / 60);
+                const etaRemSecs = etaSec % 60;
+                dom.etaTimer.textContent = `${String(etaMins).padStart(2, '0')}:${String(etaRemSecs).padStart(2, '0')}`;
+            }
+        }
+
+        function updatePipelineStatus(text) {
+            dom.pipelineStatusLabel.innerHTML = `
+                <span class="relative flex w-2 h-2 rounded-full bg-emerald-400 pulse-dot shrink-0"></span>
+                <span class="truncate">${escapeHtml(text)}</span>
+            `;
+        }
+
+        function resetWorkspace(clearFile = true) {
+            if (state.isProcessing) stopTranscription();
+            state.pcm16kBuffer = null;
+            state.detected = null;
+            state.lastLang = null;
+            state.suppressed = 0;
+            dom.macroChunkSelect.disabled = false;
+            state.chunks = [];
+            state.transcriptItems = [];
+            dom.transcriptFeed.innerHTML = '';
+            dom.transcriptFeed.appendChild(dom.emptyTranscriptState);
+            dom.emptyTranscriptState.classList.remove('hidden');
+            dom.wordCountDisplay.textContent = '0 segments • 0 words';
+            dom.overallProgressBar.style.width = '0%';
+            dom.overallPercent.textContent = '0%';
+            dom.etaTimer.textContent = '--:--';
+
+            if (clearFile) {
+                state.file = null;
+                state.totalDurationSec = 0;
+                dom.audioFileInput.value = '';
+                dom.fileTelemetryCard.classList.add('hidden');
+                dom.chunkQueueCard.classList.add('hidden');
+                dom.htmlAudioPlayer.pause();
+                dom.htmlAudioPlayer.removeAttribute('src');
+                dom.playerTrackTitle.textContent = 'No audio loaded';
+                dom.currentTimeDisplay.textContent = '00:00:00';
+                dom.totalTimeDisplay.textContent = '00:00:00';
+                dom.playPauseBtn.disabled = true;
+                dom.seekSlider.disabled = true;
+                dom.seekSlider.value = 0;
+            }
+        }
+
+        // --- Toast Notification System ---
+        function showToast(message, type = 'info') {
+            const styles = {
+                info: 'border-indigo-500/40 bg-slatepanel text-slate-100',
+                success: 'border-emerald-500/40 bg-slatepanel text-emerald-200',
+                warning: 'border-amber-500/40 bg-slatepanel text-amber-200',
+                error: 'border-rose-500/40 bg-slatepanel text-rose-200'
+            };
+            const icons = {
+                info: '<i class="fa-solid fa-circle-info text-indigo-400"></i>',
+                success: '<i class="fa-solid fa-circle-check text-emerald-400"></i>',
+                warning: '<i class="fa-solid fa-triangle-exclamation text-amber-400"></i>',
+                error: '<i class="fa-solid fa-circle-xmark text-rose-400"></i>'
+            };
+
+            const toast = document.createElement('div');
+            toast.className = `pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-xl border shadow-2xl backdrop-blur-md text-xs font-medium transition-all duration-300 transform translate-y-2 opacity-0 ${styles[type] || styles.info}`;
+            toast.innerHTML = `${icons[type] || icons.info}<span class="flex-1 leading-snug">${escapeHtml(message)}</span>`;
+
+            dom.toastContainer.appendChild(toast);
+            requestAnimationFrame(() => toast.classList.remove('translate-y-2', 'opacity-0'));
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 4000);
+        }
+
+        // --- Formatting Utilities ---
+        function formatTimecode(totalSeconds, forceHours = true) {
+            const s = Math.max(0, Math.floor(totalSeconds || 0));
+            const hrs = Math.floor(s / 3600);
+            const mins = Math.floor((s % 3600) / 60);
+            const secs = s % 60;
+            if (forceHours || hrs > 0) {
+                return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+            }
+            return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+        }
+
+        function formatSrtTimestamp(totalSeconds) {
+            const clamped = Math.max(0, totalSeconds || 0);
+            const hrs = Math.floor(clamped / 3600);
+            const mins = Math.floor((clamped % 3600) / 60);
+            const secs = Math.floor(clamped % 60);
+            const ms = Math.round((clamped - Math.floor(clamped)) * 1000);
+            return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')},${String(ms).padStart(3, '0')}`;
+        }
+
+        function formatBytes(bytes) {
+            if (!bytes || bytes === 0) return '0 B';
+            const k = 1024;
+            const sizes = ['B', 'KB', 'MB', 'GB'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`;
+        }
+
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+    </script>
+</body>
+</html>
