@@ -918,7 +918,10 @@ throw new Error('No local audio loaded.');
       const qs = new URLSearchParams({ url: state.url, bitrate, sampleRate, title: meta.title, artist: meta.artist, album: meta.album, genre: meta.genre });
       let res;
       try { res = await fetch(`/api/convert?${qs}`); }
-      catch (_) { throw new Error('Converter server is not running. Start it with "node server.js", then open http://localhost:3000'); }
+      catch (_) { throw new Error('Converter server is not running. Start it with "node server/server.js", then open http://localhost:3000'); }
+      if (res.status === 404) {
+        throw new Error('This Toolbox server does not recognize the MP3 conversion endpoint. Update your local Toolbox files, stop the Node server completely, and restart it with "node server/server.js".');
+      }
       if (!res.ok) {
         let msg = `Server error ${res.status}`;
         try { msg = (await res.json()).error || msg; } catch (_) {}
@@ -948,7 +951,7 @@ throw new Error('No local audio loaded.');
       };
       if (!/^https?:$/.test(location.protocol)) {
         pill('Server offline', 'rose');
-        showToast('Open the page through the server', 'Run "node server.js", then open http://localhost:3000 for real YouTube conversion.', true);
+        showToast('Open the page through the server', 'Run "node server/server.js", then open http://localhost:3000 for real YouTube conversion.', true);
         return;
       }
       try {
