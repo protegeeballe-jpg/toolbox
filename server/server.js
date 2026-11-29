@@ -132,7 +132,12 @@ async function handleConvert(req, res, params) {
   if (meta.duration > MAX_SECONDS) { freeSlot(); return json(res, 422, { error: `Video is ${Math.round(meta.duration)}s long; the limit is ${MAX_SECONDS}s (70:00).` }); }
 
   const tag = (k, v) => ['-metadata', `${k}=${clean(v)}`];
-  const yt = spawn('yt-dlp', [\n    '-f', 'bestaudio/best', '--no-playlist', '--no-warnings', '--no-progress',\n    '--socket-timeout', '20', '--retries', '3', '--extractor-retries', '3',\n    '--fragment-retries', '5', '--concurrent-fragments', '4',\n    '-o', '-', '--', url\n  ], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const yt = spawn('yt-dlp', [
+    '-f', 'bestaudio/best', '--no-playlist', '--no-warnings', '--no-progress',
+    '--socket-timeout', '20', '--retries', '3', '--extractor-retries', '3',
+    '--fragment-retries', '5', '--concurrent-fragments', '4',
+    '-o', '-', '--', url
+  ], { stdio: ['ignore', 'pipe', 'pipe'] });
   const ff = spawn('ffmpeg', [
     '-hide_banner', '-loglevel', 'error', '-i', 'pipe:0', '-map', '0:a:0', '-map_metadata', '-1',
     '-vn', '-sn', '-dn', '-threads', '0', '-codec:a', 'libmp3lame', '-b:a', `${bitrate}k`, '-ar', String(rate),
