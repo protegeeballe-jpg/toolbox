@@ -25,10 +25,10 @@ for (const relativePath of htmlFiles) {
     if (!html.includes('rel="noopener noreferrer"') || !html.includes('target="_blank"')) {
       throw new Error('Translator external navigation must use a new tab with noopener noreferrer.');
     }
-    if (/api\\.mymemory\\.translated\\.net|translate\\.googleapis\\.com/i.test(html)) {
+    if (/api\.mymemory\.translated\.net|translate\.googleapis\.com/i.test(html)) {
       throw new Error('Translator must not use an unofficial translation endpoint or Google API.');
     }
-    if (/<iframe[^>]+(?:translate\\.google\\.com|google\.com\/translate)/i.test(html)) {
+    if (/<iframe[^>]+(?:translate\.google\.com|google\.com\/translate)/i.test(html)) {
       throw new Error('Do not embed Google Translate in an iframe.');
     }
   }
