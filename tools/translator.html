@@ -29,7 +29,10 @@
     .status{min-height:22px;margin-top:14px;color:#6ee7b7;font-size:13px}
     .hint{font-size:12px;color:var(--muted)}
     .notice{border:1px solid #71551e;background:#2b210d;border-radius:12px;padding:13px 14px;margin-top:16px;color:#f5d58b;font-size:12px;line-height:1.55}
-    .notice strong{color:#ffe7a8}.provider{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+    .notice strong{color:#ffe7a8}
+    .acknowledgement{display:flex;align-items:flex-start;gap:9px;margin-top:12px;color:#cbd5e1;font-size:12px;line-height:1.5;cursor:pointer}
+    .acknowledgement input{margin:2px 0 0;accent-color:var(--green);flex:0 0 auto}
+    .provider{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
     .provider-mark{width:32px;height:32px;border-radius:9px;background:#fff;color:#4285f4;font-size:18px;font-weight:800;display:grid;place-items:center}
     .fineprint{border-top:1px solid var(--line);margin-top:18px;padding-top:14px}
     a{color:#93c5fd;text-decoration:none}a:hover{text-decoration:underline}
@@ -81,8 +84,12 @@
     <div id="status" class="status" role="status" aria-live="polite">Ready. Your text stays in this page until you choose to open Google Translate.</div>
 
     <div class="notice">
-      <strong>Before you translate:</strong> When you press “Open Google Translate”, the text in the left box is included in the Google Translate link and sent to Google when that page opens. Google’s Terms and Privacy Policy then apply. Do not submit passwords, private conversations, financial details, personal identifiers, confidential work, or sensitive information about yourself or other people. Use only text you have the right to share. Children should use the service with a parent or guardian’s guidance.
+      <strong>Before you translate:</strong> When you press “Open Google Translate”, the text in the left box is included in the Google Translate link and sent to Google when that page opens. Google’s Terms and Privacy Policy then apply. Google says you retain your intellectual-property rights in your content, while granting Google a license to use submitted content to operate and improve its services. Do not submit passwords, private conversations, financial details, personal identifiers, confidential work, or sensitive information about yourself or other people. Use only text you have the right to share. Children should use the service with a parent or guardian’s guidance.
     </div>
+    <label class="acknowledgement">
+      <input id="acknowledgeDisclosure" type="checkbox">
+      <span>I understand that opening Google Translate sends my text to Google.</span>
+    </label>
 
     <div class="fineprint">
       <div class="provider">
@@ -133,6 +140,7 @@
     sourceCount:document.getElementById('sourceCount'),
     targetCount:document.getElementById('targetCount'),
     openGoogle:document.getElementById('openGoogleBtn'),
+    acknowledge:document.getElementById('acknowledgeDisclosure'),
     copySource:document.getElementById('copySourceBtn'),
     copyResult:document.getElementById('copyResultBtn'),
     clear:document.getElementById('clearBtn'),
@@ -164,7 +172,7 @@
     el.targetCount.textContent=el.translated.value.length.toLocaleString()+' characters';
     el.copySource.disabled=!el.source.value;
     el.copyResult.disabled=!el.translated.value;
-    el.openGoogle.setAttribute('aria-disabled',String(!el.source.value.trim()));
+    el.openGoogle.setAttribute('aria-disabled',String(!el.source.value.trim()||!el.acknowledge.checked));
     el.swap.disabled=el.sourceLang.value==='auto'||el.sourceLang.value==='manual'||el.targetLang.value==='manual';
   }
 
@@ -195,6 +203,7 @@
   el.translated.addEventListener('input',updateCounts);
   el.sourceLang.addEventListener('change',updateCounts);
   el.targetLang.addEventListener('change',updateCounts);
+  el.acknowledge.addEventListener('change',updateCounts);
 
   el.swap.addEventListener('click',() => {
     if(el.sourceLang.value==='auto'||el.sourceLang.value==='manual'||el.targetLang.value==='manual')return;
@@ -214,6 +223,12 @@
       event.preventDefault();
       setStatus('Enter text to translate first.',true);
       el.source.focus();
+      return;
+    }
+    if(!el.acknowledge.checked){
+      event.preventDefault();
+      setStatus('Please acknowledge the notice before sending text to Google.',true);
+      el.acknowledge.focus();
       return;
     }
     if(el.sourceLang.value!=='auto'&&el.sourceLang.value!=='manual'&&el.sourceLang.value===el.targetLang.value){
